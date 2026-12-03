@@ -24,8 +24,12 @@ declare
   v_rejected integer := 0;
   v_synopsis text;
   v_source_url text;
+  v_rows integer;
 begin
-  if jsonb_typeof(p_records) <> 'array' or jsonb_array_length(p_records) > 100 then
+  if jsonb_typeof(p_records) is distinct from 'array' then
+    raise exception 'invalid_title_batch';
+  end if;
+  if jsonb_array_length(p_records) > 100 then
     raise exception 'invalid_title_batch';
   end if;
 
@@ -45,6 +49,13 @@ begin
 
   for v_record in select value from jsonb_array_elements(p_records)
   loop
+    if jsonb_typeof(v_record) is distinct from 'object'
+       or jsonb_typeof(v_record->'production_countries') is distinct from 'array'
+       or jsonb_array_length(v_record->'production_countries') = 0 then
+      v_rejected := v_rejected + 1;
+      continue;
+    end if;
+
     v_provider_id := nullif(btrim(v_record->>'provider_title_id'), '');
     v_title := nullif(btrim(v_record->>'title'), '');
     v_kind := lower(coalesce(v_record->>'kind', ''));
@@ -61,8 +72,6 @@ begin
        or v_year is null
        or v_year < 1990
        or v_year > extract(year from now())::integer
-       or jsonb_typeof(v_record->'production_countries') <> 'array'
-       or jsonb_array_length(v_record->'production_countries') = 0
        or exists (
          select 1
          from jsonb_array_elements_text(v_record->'production_countries') as country
@@ -74,7 +83,7 @@ begin
          where upper(country) in ('GB', 'US')
        )
        or coalesce(v_record->>'metadata_source','') <> v_source.slug
-       or (v_source_url is not null and v_source_url !~ '^https://') then
+       or (v_source_url is not null and v_source_url !~ '^https://[^/[:space:]]+') then
       v_rejected := v_rejected + 1;
       continue;
     end if;
@@ -125,7 +134,8 @@ begin
           updated_at = now()
       where id = v_title_id
         and publication_status = 'draft';
-      v_updated := v_updated + 1;
+      get diagnostics v_rows = row_count;
+      v_updated := v_updated + v_rows;
     else
       v_inserted := v_inserted + 1;
     end if;
