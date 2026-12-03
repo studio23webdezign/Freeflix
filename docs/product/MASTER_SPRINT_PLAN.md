@@ -104,7 +104,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - Supabase PEND is active and hosts the initial FREEFLIX schema.
 - The initial migration created 14 application tables across `public` and `private`.
 - Three migrations have been applied: initial schema, registered-user restrictions, and RLS policy performance optimization.
-- Supabase security/performance/health issue checks currently report no findings.\n- All seven private ingestion tables have RLS enabled with service-role-only policies; a matching migration file is committed.\n- GitHub Actions Android CI run #13 passed; Python worker tests have now been added to the workflow and will be validated by the next run.\n- The Python scanner core refuses disabled/unapproved sources and filters out titles outside the UK/US and 1990+ scope.
+- Supabase security/performance/health issue checks currently report no findings.\n- All seven private ingestion tables have RLS enabled with service-role-only policies; a matching migration file is committed.\n- GitHub Actions Android CI run #13 passed; Python worker tests pass in GitHub Actions run #19; Android unit tests, debug APK build and APK artifact upload also passed.\n- The Python scanner core refuses disabled/unapproved sources and filters out titles outside the UK/US and 1990+ scope.
 - No source is approved yet; no production catalogue or playable offer has been seeded.
 
 
