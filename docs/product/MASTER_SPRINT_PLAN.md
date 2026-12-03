@@ -3,7 +3,7 @@
 **Product:** FREEFLIX  
 **Platform:** Native Android first  
 **Repository:** studio23webdezign/Freeflix  
-**Status:** Sprint 0 foundation committed; Sprint 1 domain complete; Sprint 2 database schema applied; Sprint 3 source qualification next  
+**Status:** Sprint 0 foundation committed; Sprint 1 domain complete; Sprint 2 backend schema/security applied; Sprint 3 source qualification in progress; Sprint 4 scanner core started  
 **Catalogue rule:** UK- and US-origin productions, release year 1990 onward  
 **Initial viewing territory:** South Africa (availability must be verified independently)
 
@@ -47,9 +47,9 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [ ] Add repeatable automated database RLS tests and migration replay in CI.
 - [ ] Add protected Edge Function for catalogue offers and scan orchestration.
 - [ ] Configure Supabase secrets/environment values for Android/backend without committing credentials.
-- [ ] Review private-schema RLS hardening and trusted worker access before production.
+- [x] Enable RLS on all seven private ingestion tables with backend-only service-role policies; verify client roles remain excluded.\n- [ ] Validate least-privilege trusted worker access and service-role secret handling before production.
 
-**Acceptance:** Initial schema exists; public catalogue is read-only; user data is isolated; ingestion/offer data is not exposed to client roles. Automated policy tests and Edge Functions remain outstanding.
+**Acceptance:** Initial schema exists; public catalogue is read-only; user data is isolated; ingestion/offer data is not exposed to client roles. Private-table RLS is enabled and verified. Automated policy tests and Edge Function tests remain outstanding.
 
 ## Sprint 3 — Source qualification
 **Status:** Candidate registry seeded; qualification not complete. Internet Archive and Wikimedia Commons are registered as disabled research candidates only.
@@ -64,8 +64,8 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 ## Sprint 4 — Discovery and ingestion
 - [ ] Python worker service and job queue.
 - [ ] Approved provider adapters only.
-- [ ] Normalize and deduplicate titles and episodic structure.
-- [ ] Filter UK/US productions and years >= 1990.
+- [ ] Normalize and deduplicate titles and episodic structure across providers and canonical metadata IDs.
+- [x] Filter UK/US productions and years >= 1990.
 - [ ] Preserve provenance, artwork licence and source attribution.
 - [ ] Add retries, idempotency, dead-letter handling and scan summaries.
 
@@ -104,7 +104,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - Supabase PEND is active and hosts the initial FREEFLIX schema.
 - The initial migration created 14 application tables across `public` and `private`.
 - Three migrations have been applied: initial schema, registered-user restrictions, and RLS policy performance optimization.
-- Supabase security/performance/health issue checks currently report no findings.
+- Supabase security/performance/health issue checks currently report no findings.\n- All seven private ingestion tables have RLS enabled with service-role-only policies; a matching migration file is committed.\n- GitHub Actions Android CI run #13 passed; Python worker tests have now been added to the workflow and will be validated by the next run.\n- The Python scanner core refuses disabled/unapproved sources and filters out titles outside the UK/US and 1990+ scope.
 - No source is approved yet; no production catalogue or playable offer has been seeded.
 
 
