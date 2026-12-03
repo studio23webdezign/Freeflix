@@ -37,3 +37,4 @@ PYTHONPATH=backend/workers python -m unittest discover -s backend/workers/tests 
 
 No production source is currently approved, so the present registry correctly
 results in zero production connector scans.
+\n\n## Scan queue boundary\n\nThe Supabase `scan-enqueue` Edge Function creates idempotent jobs only for approved, enabled sources with reviewed terms and explicit discovery/metadata permission. It is backend-secret protected and does not run connectors. The current source registry has no eligible providers, so it correctly queues zero jobs.\n
