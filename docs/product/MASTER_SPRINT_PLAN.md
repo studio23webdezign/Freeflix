@@ -68,7 +68,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [x] Service-role-only completion, retry and dead-letter RPCs.
 - [x] Python worker processor and Supabase RPC client foundation with automated tests.
 - [ ] Deploy persistent worker runtime and register an approved provider connector.
-- [ ] Implement durable title persistence and scan status reporting.
+- [x] Add service-role-only draft metadata persistence RPC with provider external-ID deduplication and scope validation.\n- [ ] Add automated database ingestion tests and scan status reporting.
 - [ ] Approved provider adapters only.
 - [ ] Normalize and deduplicate titles and episodic structure across providers and canonical metadata IDs.
 - [x] Filter UK/US productions and years >= 1990.
@@ -150,3 +150,10 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [x] Test successful persistence-before-completion, missing connector retry, persistence failure retry and source eligibility recheck.
 - [ ] Deploy the worker as a persistent service and configure backend-only credentials.
 - [ ] Implement and qualify the first real provider connector before enabling any source.
+
+
+## Source qualification notes
+
+- Internet Archive remains disabled: its own rights guidance warns that item rights are not guaranteed and many works are non-commercial/attribution-only. See `docs/source-research/internet-archive.md`.
+- YouTube is not approved as a general multi-channel source: standard API policies restrict API-data aggregation to channels under the same content owner and require official-player integrity. See `docs/source-research/youtube.md`.
+- No production provider has been approved or enabled. The draft-ingestion RPC rejects sources that are not currently eligible; no production titles or offers have been created.
