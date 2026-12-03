@@ -3,7 +3,7 @@
 **Product:** FREEFLIX  
 **Platform:** Native Android first  
 **Repository:** studio23webdezign/Freeflix  
-**Status:** Sprint 0 foundation committed; Sprint 1 domain complete; Sprint 2 backend schema/security applied; Sprint 3 source qualification in progress; Sprint 4 scanner core started  
+**Status:** Sprint 0 foundation committed; Sprint 1 domain complete; Sprint 2 backend schema/security applied; Sprint 3 source qualification in progress; Sprint 4 scanner core and protected enqueue API started  
 **Catalogue rule:** UK- and US-origin productions, release year 1990 onward  
 **Initial viewing territory:** South Africa (availability must be verified independently)
 
@@ -45,7 +45,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [x] Restrict watchlist/history to each registered user.
 - [x] Add versioned migrations and document schema boundaries.
 - [ ] Add repeatable automated database RLS tests and migration replay in CI.
-- [ ] Add protected Edge Function for catalogue offers and scan orchestration.
+- [x] Deploy verified-offers Edge Function and protected scan-enqueue Edge Function; full worker orchestration remains pending.
 - [ ] Configure Supabase secrets/environment values for Android/backend without committing credentials.
 - [x] Enable RLS on all seven private ingestion tables with backend-only service-role policies; verify client roles remain excluded.\n- [ ] Validate least-privilege trusted worker access and service-role secret handling before production.
 
@@ -62,17 +62,17 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 **Acceptance:** No source is enabled for production scans until terms and playback permissions are documented and approved.
 
 ## Sprint 4 — Discovery and ingestion
-- [ ] Python worker service and job queue.
+- [x] Persistent scan-run queue and idempotent database enqueue RPC (service-role execution only).\n- [ ] Python worker service to claim and execute queued jobs.
 - [ ] Approved provider adapters only.
 - [ ] Normalize and deduplicate titles and episodic structure across providers and canonical metadata IDs.
 - [x] Filter UK/US productions and years >= 1990.
 - [ ] Preserve provenance, artwork licence and source attribution.
-- [ ] Add retries, idempotency, dead-letter handling and scan summaries.
+- [x] Idempotent enqueue keys and duplicate protection.\n- [ ] Add worker retries, dead-letter handling and scan summaries.
 
 ## Sprint 5 — Availability verification and Scan for Updates
 - [ ] Provider-permitted availability checks by territory.
 - [ ] Append-only stream check history and expiry.
-- [ ] Manual scan endpoint and scheduled scans.
+- [ ] Manual/scheduled scan execution, worker dispatch and status endpoint (enqueue API alone is not execution).
 - [ ] Android scan UI states: queued, running, completed, partial, failed.
 - [ ] Report added, changed, unavailable and failed counts.
 
@@ -105,7 +105,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - The initial migration created 14 application tables across `public` and `private`.
 - Three migrations have been applied: initial schema, registered-user restrictions, and RLS policy performance optimization.
 - Supabase security/performance/health issue checks currently report no findings.\n- All seven private ingestion tables have RLS enabled with service-role-only policies; a matching migration file is committed.\n- GitHub Actions Android CI run #13 passed; Python worker tests pass in GitHub Actions run #19; Android unit tests, debug APK build and APK artifact upload also passed.\n- The Python scanner core refuses disabled/unapproved sources and filters out titles outside the UK/US and 1990+ scope.
-- No source is approved yet; no production catalogue or playable offer has been seeded.
+- No source is approved yet; no production catalogue or playable offer has been seeded.\n- The protected `scan-enqueue` Edge Function is deployed (v2); its SQL RPC is executable by `service_role` only, with anon/authenticated execution verified false.\n- `scan-enqueue` fails closed until `FREEFLIX_SCAN_SECRET` is configured. The current registry has zero eligible sources, and a direct RPC smoke test returned zero queued runs as expected. No provider scan has been executed.
 
 
 ## Sprint 2 addendum — Verified offers endpoint
@@ -116,3 +116,4 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [x] Deploy `catalogue-offers` Edge Function with server-side service credentials and input validation.
 - [x] Return direct stream URIs only for approved Media3 routes; other methods return official provider destinations.
 - [ ] Add automated Edge Function tests and Android client integration.
+\n\n## Sprint 4 addendum — Protected scan queue\n\n**Status:** Queue and enqueue endpoint deployed; worker execution not yet implemented.\n- [x] Add a unique per-source idempotency index for scan runs.\n- [x] Add a `SECURITY INVOKER` enqueue RPC with `search_path` pinned and execution restricted to `service_role`.\n- [x] Require a backend-only `FREEFLIX_SCAN_SECRET` header at the Edge Function boundary.\n- [x] Enqueue only enabled, approved/integrated sources with reviewed terms and explicit discovery + metadata permissions.\n- [ ] Configure the secret, deploy the persistent worker, and implement claim/lease/retry/status handling.\n
