@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.studio23webdezign.freeflix.data.remote.CatalogueCard
+import com.studio23webdezign.freeflix.data.remote.SupabaseCatalogueRepository
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -79,6 +81,18 @@ fun FreeflixApp() {
 
 @Composable
 private fun HomeScreen() {
+    val repository = remember { SupabaseCatalogueRepository() }
+    var catalogue by remember { mutableStateOf<List<CatalogueCard>>(emptyList()) }
+    var loadingCatalogue by remember { mutableStateOf(true) }
+    var catalogueError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        repository.loadPublishedTitles().fold(
+            onSuccess = { catalogue = it; catalogueError = null },
+            onFailure = { catalogueError = it.message ?: "Could not load the catalogue." }
+        )
+        loadingCatalogue = false
+    }
     Text("YOUR NEXT WATCH", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Box(Modifier.fillMaxWidth().height(205.dp)
@@ -108,16 +122,50 @@ private fun HomeScreen() {
         }
     }
     Spacer(Modifier.height(24.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Recently added", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("${catalogue.size} titles", color = Accent, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(10.dp))
+    when {
+        loadingCatalogue -> CircularProgressIndicator(color = Accent, modifier = Modifier.size(24.dp))
+        catalogueError != null -> Text("Catalogue connection: ${catalogueError}", color = Muted, fontSize = 12.sp)
+        catalogue.isEmpty() -> Text(
+            "No titles have been published yet. Approved sources will populate the catalogue after the first scan.",
+            color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+        )
+        else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(catalogue, key = { it.id }) { title ->
+                Card(
+                    modifier = Modifier.width(210.dp),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(title.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2)
+                        Spacer(Modifier.height(6.dp))
+                        Text("${title.kind.uppercase()}  •  ${title.releaseYear}", color = Accent, fontSize = 10.sp)
+                        title.synopsis?.let {
+                            Spacer(Modifier.height(6.dp))
+                            Text(it, color = Muted, fontSize = 11.sp, maxLines = 3, lineHeight = 15.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(24.dp))
     Text("SOURCE DISCOVERY", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text("Your catalogue starts here", color = Color.White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
-            Text("No providers have been connected yet. The source scanner will populate this area as approved integrations are added.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("The backend is connected. Provider discovery will activate when a source has passed its terms and playback review.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
             Spacer(Modifier.height(12.dp))
             Button(onClick = {}, enabled = false) { Text("Scan for updates") }
-            Text("Scanner setup is the next development milestone.", color = Muted, fontSize = 10.sp)
+            Text("The scan endpoint and approved provider connectors are still being built.", color = Muted, fontSize = 10.sp)
         }
     }
 }

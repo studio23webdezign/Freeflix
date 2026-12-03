@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val freeflixSupabaseUrl = providers.gradleProperty("FREEFLIX_SUPABASE_URL")
+    .orElse(providers.environmentVariable("FREEFLIX_SUPABASE_URL"))
+    .orElse("https://khgexshjnuwegpwfutvs.supabase.co").get()
+val freeflixSupabaseKey = providers.gradleProperty("FREEFLIX_SUPABASE_PUBLISHABLE_KEY")
+    .orElse(providers.environmentVariable("FREEFLIX_SUPABASE_PUBLISHABLE_KEY"))
+    .orElse("sb_publishable_7NzL_3X9gPy2tt5v_5BNzw_8JkFHOR7").get()
+
 android {
     namespace = "com.studio23webdezign.freeflix"
     compileSdk = 35
@@ -11,9 +19,14 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
+        buildConfigField("String", "SUPABASE_URL", "${JSON.stringify(freeflixSupabaseUrl)}")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "${JSON.stringify(freeflixSupabaseKey)}")
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -30,6 +43,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
