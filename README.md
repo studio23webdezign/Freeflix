@@ -76,4 +76,4 @@ docs/
 
 ## Status
 
-Repository initialized. Product implementation has not yet been added.
+Android application foundation and catalogue domain models are committed. CI builds the debug APK; JVM unit tests are being added to the CI gate. Sprint 2 database design and RLS policy specifications are documented, but no dedicated FREEFLIX Supabase project has been selected or modified. No provider is yet approved for production playback, and the catalogue is not populated with live offers.
