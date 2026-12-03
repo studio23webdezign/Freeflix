@@ -18,8 +18,6 @@ Deno.serve(async (request: Request) => {
     return json({ error: "method_not_allowed" }, 405);
   }
 
-  // This endpoint deliberately uses a separate high-entropy backend secret.
-  // The secret is never accepted from query parameters or request bodies.
   const expectedSecret = Deno.env.get("FREEFLIX_SCAN_SECRET");
   if (!expectedSecret || expectedSecret.length < 32) {
     return json({ error: "scan_endpoint_not_configured" }, 503);
@@ -78,7 +76,6 @@ Deno.serve(async (request: Request) => {
   });
 
   if (error) {
-    // Keep SQL details, source metadata and credentials out of the response.
     return json({ error: "scan_enqueue_failed" }, 500);
   }
 
@@ -88,12 +85,12 @@ Deno.serve(async (request: Request) => {
     queued_count: queued.length,
     runs: queued.map((run: {
       scan_run_id: string;
-      source_id: string;
+      queued_source_id: string;
       source_slug: string;
       run_status: string;
     }) => ({
       scan_run_id: run.scan_run_id,
-      source_id: run.source_id,
+      source_id: run.queued_source_id,
       source_slug: run.source_slug,
       status: run.run_status,
     })),
