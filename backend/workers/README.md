@@ -32,7 +32,7 @@ not represented as complete by this core.
 From the repository root:
 
 ```sh
-python -m unittest discover -s backend/workers/tests -v
+PYTHONPATH=backend/workers python -m unittest discover -s backend/workers/tests -v
 ```
 
 No production source is currently approved, so the present registry correctly
