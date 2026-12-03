@@ -1,8 +1,7 @@
 # FREEFLIX discovery workers
 
-The initial worker package is a provider-neutral, deterministic scanner core.
-It does not make network requests and does not contain provider-specific
-credentials or stream extraction logic.
+The worker package contains a provider-neutral scanner and a leased job processor.
+It uses Python's standard library for its Supabase PostgREST RPC client.
 
 ## Safety gates
 
@@ -15,17 +14,29 @@ Discovered records are accepted only when they have a stable provider ID,
 metadata provenance, a supported movie/series/documentary kind, a release year
 of 1990 or later, and production countries limited to GB and/or US.
 
-## Connector contract
+## Worker architecture
 
-Deployment adapters implement the `MetadataConnector` protocol with:
-- a `SourceConfig` populated from the trusted private source registry;
-- a synchronous `discover()` method that calls only the provider-approved API
-  or feed and returns normalized metadata records.
+- Supabase `claim_scan_jobs` claims at most 10 jobs using row locks with
+  `SKIP LOCKED`, assigns a unique claim token and lease expiry.
+- Jobs are revalidated against the live source registry at claim time.
+- `complete_scan_job` only accepts the active claim token.
+- `retry_scan_job` schedules bounded retries and dead-letters exhausted jobs.
+- Expired worker leases are returned to retry handling.
+- Provider connectors and the durable title persistence callback are injected;
+  a missing connector or persistence failure never marks a job completed.
 
-The runner isolates provider failures so one provider outage does not stop
-other eligible sources. Persistence, queueing, rate limiting, scheduling,
-territory checks and playback verification are separate integrations and are
-not represented as complete by this core.
+The worker does not extract protected media URLs, bypass DRM/paywalls or treat
+publicly reachable streams as permission to redistribute them.
+
+## Configuration
+
+Set these only in the worker host's secret environment:
+
+- `FREEFLIX_SUPABASE_URL`
+- `FREEFLIX_SUPABASE_SERVICE_ROLE_KEY`
+
+The service-role key is backend-only. Never add it to Android BuildConfig,
+the repository, logs or client-side requests.
 
 ## Run tests
 
@@ -35,6 +46,8 @@ From the repository root:
 PYTHONPATH=backend/workers python -m unittest discover -s backend/workers/tests -v
 ```
 
-No production source is currently approved, so the present registry correctly
-results in zero production connector scans.
-\n\n## Scan queue boundary\n\nThe Supabase `scan-enqueue` Edge Function creates idempotent jobs only for approved, enabled sources with reviewed terms and explicit discovery/metadata permission. It is backend-secret protected and does not run connectors. The current source registry has no eligible providers, so it correctly queues zero jobs.\n
+No production source is currently approved, and no provider connector or title
+persistence adapter is registered. The worker foundation is therefore not yet
+a production catalogue ingestion service. Internet Archive and Wikimedia
+Commons remain disabled research candidates; the correct production queue is
+currently empty.
