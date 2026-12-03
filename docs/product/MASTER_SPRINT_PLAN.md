@@ -46,17 +46,19 @@ This is the source of truth for sprint scope. A sprint is complete only when its
 - [x] Add GitHub Actions Android build workflow.
 - [x] Define source connector and source model contracts.
 - [x] Document provider eligibility and scanning lifecycle.
-- [ ] Confirm CI result and fix any compile failures.
+- [x] Confirm CI result and fix any compile failures.
 - [ ] Add Gradle wrapper executable scripts and wrapper JAR so clean checkouts can build.
 - [ ] Add app icon, adaptive icon and launch theme.
 - [ ] Add app-level navigation architecture and ViewModel state.
-- [ ] Add baseline unit-test and instrumentation-test setup.
+- [x] Add baseline JVM unit-test setup; instrumentation tests remain future work.
 - [ ] Add release / debug build configuration and package naming review.
 - [ ] Add contribution and local build instructions.
 
 **Acceptance:** A clean checkout builds a debug APK in CI; app launches without crashing; navigation works; no sample item is presented as a real playable title.
 
 ## Sprint 1 — Product design and catalogue data model
+
+**Status:** Domain model complete; information architecture checklist remains open.
 
 - [ ] Finalise app information architecture and screen flows.
 - [x] Define title, film, series, season, episode, documentary and live-channel models (live channels qualified separately).
@@ -67,7 +69,7 @@ This is the source of truth for sprint scope. A sprint is complete only when its
 - [x] Define artwork rights and attribution fields, with reuse validation.
 - [x] Define stream offer and playback method models.
 - [x] Define availability states: unknown, free, free-with-ads, library-access, paid, unavailable, expired, region-restricted, rights-review.
-- [ ] Define source trust/approval states.
+- [x] Define source trust/approval states and gate production scans on approved reviews.
 - [x] Create catalogue validation rules and unit-test fixtures.
 - [x] Write schema and API contract documentation.
 
@@ -212,4 +214,4 @@ For each sprint record:
 
 ## Current status
 
-Sprint 0 Android foundation and Sprint 1 catalogue domain contract are committed. The latest Android CI build (run #4) passed, including debug APK assembly and artifact upload. Sprint 2 is next; no production database has been modified, no provider has yet passed rights qualification, and there is no production catalogue or playable content yet.
+Sprint 0 Android foundation and Sprint 1 catalogue domain contract are committed. Android CI run #4 passed; CI is being extended to execute JVM unit tests as well as assemble the APK. Sprint 2 schema and security design is being prepared. No Freeflix Supabase project has been selected or modified, no provider has yet passed rights qualification, and there is no production catalogue or playable content yet.

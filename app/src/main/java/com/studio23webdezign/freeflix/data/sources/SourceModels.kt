@@ -12,12 +12,27 @@ data class StreamingSource(
     val accessMethod: AccessMethod,
     val rightsBasis: RightsBasis,
     val enabled: Boolean = true,
-    val territories: Set<String> = emptySet()
-)
+    val territories: Set<String> = emptySet(),
+    val reviewStatus: SourceReviewStatus = SourceReviewStatus.RESEARCH_REQUIRED,
+    val termsUrl: String? = null,
+    val lastReviewedAtEpochMillis: Long? = null,
+    val metadataReuseAllowed: Boolean = false,
+    val artworkReuseAllowed: Boolean = false,
+    val inAppPlaybackAllowed: Boolean = false,
+    val commercialUseAllowed: Boolean = false
+) {
+    /** A source cannot be enabled for production ingestion until its review is approved. */
+    fun canRunProductionScans(): Boolean =
+        enabled && reviewStatus == SourceReviewStatus.APPROVED &&
+            !termsUrl.isNullOrBlank() && lastReviewedAtEpochMillis != null
+}
 
 enum class SourceCountry { UNITED_STATES, UNITED_KINGDOM }
 enum class AccessMethod { OFFICIAL_API, OFFICIAL_FEED, OFFICIAL_EMBED, DIRECT_STREAM }
 enum class RightsBasis { PUBLIC_DOMAIN, OPEN_LICENSE, PROVIDER_AUTHORIZATION, OFFICIAL_EMBED_PERMISSION }
+enum class SourceReviewStatus {
+    DISCOVERED, RESEARCH_REQUIRED, APPROVED, INTEGRATED, SUSPENDED, REJECTED
+}
 
 enum class MediaKind { MOVIE, SERIES, DOCUMENTARY, LIVE_CHANNEL }
 
