@@ -60,3 +60,13 @@ Native Media3 playback requires a separately approved MEDIA3_AUTHORIZED_STREAM m
 ## Implementation status
 
 Kotlin domain models and unit tests are introduced in Sprint 1. The relational schema and Supabase migrations are Sprint 2 work and must be reviewed against current Supabase documentation before deployment.
+
+
+## Validation rules added in Sprint 1
+
+- Produced catalogue titles require a known original release year of 1990 or later and at least one UK (GB) or US (US) production country. Unknown-year items remain review candidates rather than being admitted.
+- Live channels are handled by a separate qualification path; they are not forced into a film/series release-year rule.
+- Season numbers may be zero for specials; episode numbers must be positive. Episode records require series and season references, a title, and a valid optional runtime/year.
+- Artwork is reusable only when HTTPS source and image URLs are present, rights are approved, and licence or attribution evidence is recorded.
+- A free offer requires a fresh, territory-matching provider check, approved rights and a free/free-with-ads offer. Library-membership offers are not labelled generally free.
+- Free availability does not automatically mean native playback. Media3 is permitted only for the authorised direct-stream playback method; embeds, SDKs and handoffs remain separate.

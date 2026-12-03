@@ -32,15 +32,6 @@ data class DiscoveredTitle(
     val playbackMethod: AccessMethod,
     val allowedTerritories: Set<String> = emptySet()
 ) {
-    fun isWithinCatalogueWindow(): Boolean = year == null || year >= 1990
+    /** Unknown dates are held for review, never silently admitted to the 1990+ catalogue. */
+    fun isWithinCatalogueWindow(): Boolean = kind != MediaKind.LIVE_CHANNEL && year != null && year >= 1990
 }
-
-data class SourceScanReport(
-    val sourceId: String,
-    val startedAtEpochMillis: Long,
-    val finishedAtEpochMillis: Long,
-    val discoveredCount: Int,
-    val updatedCount: Int,
-    val unavailableCount: Int,
-    val warnings: List<String> = emptyList()
-)

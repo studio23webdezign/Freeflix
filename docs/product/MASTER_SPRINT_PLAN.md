@@ -3,7 +3,7 @@
 **Product:** FREEFLIX  
 **Platform:** Native Android first  
 **Repository:** studio23webdezign/Freeflix  
-**Status:** Sprint 0 foundation committed; first CI build pending  
+**Status:** Sprint 0 foundation committed; CI green; Sprint 1 domain model complete; Sprint 2 preparation underway  
 **Catalogue rule:** UK- and US-origin productions, release year 1990 onward  
 **Playback market for initial validation:** South Africa, with territory-aware expansion
 
@@ -59,23 +59,25 @@ This is the source of truth for sprint scope. A sprint is complete only when its
 ## Sprint 1 — Product design and catalogue data model
 
 - [ ] Finalise app information architecture and screen flows.
-- [ ] Define title, film, series, season, episode, documentary and live-channel models.
-- [ ] Define country of production separately from provider country and availability territory.
-- [ ] Define release-year rule (1990 inclusive).
-- [ ] Define title identifiers and duplicate matching strategy (provider ID, external IDs, title/year fallback).
-- [ ] Define metadata provenance and last-updated fields.
-- [ ] Define artwork rights and attribution fields.
-- [ ] Define stream offer and playback method models.
-- [ ] Define availability states: unknown, free, free-with-ads, library-access, paid, unavailable, expired, region-restricted, rights-review.
+- [x] Define title, film, series, season, episode, documentary and live-channel models (live channels qualified separately).
+- [x] Define country of production separately from provider country and availability territory.
+- [x] Define release-year rule (1990 inclusive; unknown dates held for review).
+- [x] Define canonical title IDs and external ID fields; cross-provider matching implementation remains in Sprint 4.
+- [x] Define metadata provenance and last-updated fields.
+- [x] Define artwork rights and attribution fields, with reuse validation.
+- [x] Define stream offer and playback method models.
+- [x] Define availability states: unknown, free, free-with-ads, library-access, paid, unavailable, expired, region-restricted, rights-review.
 - [ ] Define source trust/approval states.
-- [ ] Create catalogue validation rules and sample fixtures clearly marked as test fixtures.
-- [ ] Write schema and API contract documentation.
+- [x] Create catalogue validation rules and unit-test fixtures.
+- [x] Write schema and API contract documentation.
 
 **Acceptance:** Data model supports movies and episodic series without flattening seasons/episodes; every stream offer can be traced to a provider and territory; year and origin rules are test-covered.
 
 ## Sprint 2 — Backend, database and authentication
 
-- [ ] Create Supabase project and environment configuration.
+**Status:** Preparation underway; no production database has been changed.
+
+- [ ] Confirm the target Supabase project and environment configuration.
 - [ ] Create migrations for sources, source_terms_reviews, scan_runs, scan_events, titles, title_external_ids, seasons, episodes, artwork, stream_offers, stream_checks and territories.
 - [ ] Add constraints, indexes and foreign keys.
 - [ ] Add row-level security policies.
@@ -210,4 +212,4 @@ For each sprint record:
 
 ## Current status
 
-Only Sprint 0 repository foundations and source contracts have been committed. The first CI run was still in progress at the last check. No real provider has yet been qualified or integrated, and there is no production catalogue or playable content yet.
+Sprint 0 Android foundation and Sprint 1 catalogue domain contract are committed. The latest Android CI build (run #4) passed, including debug APK assembly and artifact upload. Sprint 2 is next; no production database has been modified, no provider has yet passed rights qualification, and there is no production catalogue or playable content yet.
