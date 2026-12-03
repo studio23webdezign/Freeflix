@@ -105,3 +105,13 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - Three migrations have been applied: initial schema, registered-user restrictions, and RLS policy performance optimization.
 - Supabase security/performance/health issue checks currently report no findings.
 - No source is approved yet; no production catalogue or playable offer has been seeded.
+
+
+## Sprint 2 addendum — Verified offers endpoint
+
+**Status:** Implemented and deployed.
+- [x] Add a backend-only SQL RPC that returns offers only after title, source, rights, playback-method, territory and freshness checks.
+- [x] Restrict RPC execution to `service_role`; revoke client execution.
+- [x] Deploy `catalogue-offers` Edge Function with server-side service credentials and input validation.
+- [x] Return direct stream URIs only for approved Media3 routes; other methods return official provider destinations.
+- [ ] Add automated Edge Function tests and Android client integration.

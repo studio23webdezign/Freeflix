@@ -63,3 +63,7 @@ docs/                      Architecture, product and provider qualification
 ## Development
 
 See `docs/product/MASTER_SPRINT_PLAN.md` for sprint status and acceptance criteria. Never place Supabase service-role/secret keys in Android or commit credentials.
+
+## Verified-offer endpoint
+
+The deployed `catalogue-offers` Edge Function accepts a title UUID and territory (ZA, GB or US). It returns only current, approved free/free-with-ads offers. Its internal SQL RPC is executable only by `service_role`; no service key is shipped in the Android app. See `docs/architecture/catalogue-offers-endpoint.md`.
