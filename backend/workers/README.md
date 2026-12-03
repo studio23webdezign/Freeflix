@@ -22,11 +22,14 @@ of 1990 or later, and production countries limited to GB and/or US.
 - `complete_scan_job` only accepts the active claim token.
 - `retry_scan_job` schedules bounded retries and dead-letters exhausted jobs.
 - Expired worker leases are returned to retry handling.
-- Provider connectors and the durable title persistence callback are injected;
+- Provider connectors are injected. Accepted metadata is persisted through the
+  service-role-only `persist_discovered_titles` RPC as an unpublished draft;
   a missing connector or persistence failure never marks a job completed.
 
 The worker does not extract protected media URLs, bypass DRM/paywalls or treat
-publicly reachable streams as permission to redistribute them.
+publicly reachable streams as permission to redistribute them. Draft metadata
+is not published to Android and does not create an artwork record, stream offer
+or playback URL.
 
 ## Configuration
 
