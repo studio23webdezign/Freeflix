@@ -1,7 +1,8 @@
-"""FREEFLIX provider discovery worker core."""
+"""FREEFLIX provider discovery and leased worker package."""
 
 from .models import DiscoveredTitle, SourceConfig, SourceReviewStatus
 from .runner import ScanReport, Scanner
+from .worker import PersistResult, ScanWorker
 
 __all__ = [
     "DiscoveredTitle",
@@ -9,4 +10,6 @@ __all__ = [
     "SourceReviewStatus",
     "ScanReport",
     "Scanner",
+    "PersistResult",
+    "ScanWorker",
 ]
