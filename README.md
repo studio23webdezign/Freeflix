@@ -58,7 +58,7 @@ docs/                      Architecture, product and provider qualification
 - Public catalogue reads are RLS-protected; watchlist/history are restricted to registered users.
 - Provider/scan/offer records are isolated in the unexposed private schema for trusted backend access.
 - Two initial source candidates (Internet Archive and Wikimedia Commons) are registered as research-required only; every permission remains disabled. No provider is approved for production playback, and no real title catalogue or playable streams have been populated.
-- Android Supabase connection, Edge Functions, discovery workers and first approved provider connector remain future sprint work.
+- Android Supabase catalogue connection and the `catalogue-offers` / `scan-enqueue` Edge Functions are deployed.\n- The Python scanner core is committed; persistent worker execution and the first approved provider connector remain future sprint work.
 
 ## Development
 
@@ -67,3 +67,4 @@ See `docs/product/MASTER_SPRINT_PLAN.md` for sprint status and acceptance criter
 ## Verified-offer endpoint
 
 The deployed `catalogue-offers` Edge Function accepts a title UUID and territory (ZA, GB or US). It returns only current, approved free/free-with-ads offers. Its internal SQL RPC is executable only by `service_role`; no service key is shipped in the Android app. See `docs/architecture/catalogue-offers-endpoint.md`.
+\n\n## Protected scan enqueue\n\nThe deployed `scan-enqueue` Edge Function creates idempotent scan-run rows only for sources that pass the source-registry approval and permission gates. It uses a service-role-only, `SECURITY INVOKER` SQL RPC. The function fails closed until the backend-only `FREEFLIX_SCAN_SECRET` is configured. It queues work only; a persistent worker still needs to claim and execute the jobs. See `docs/architecture/scan-enqueue-endpoint.md`.\n
