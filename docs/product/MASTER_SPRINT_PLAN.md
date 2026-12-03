@@ -52,6 +52,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 **Acceptance:** Initial schema exists; public catalogue is read-only; user data is isolated; ingestion/offer data is not exposed to client roles. Automated policy tests and Edge Functions remain outstanding.
 
 ## Sprint 3 — Source qualification
+**Status:** Candidate registry seeded; qualification not complete. Internet Archive and Wikimedia Commons are registered as disabled research candidates only.
 - [ ] Review official provider identity and current terms for every candidate.
 - [ ] Record metadata, artwork, discovery, embed, direct-playback and commercial permissions independently.
 - [ ] Confirm actual South Africa availability and account/eligibility requirements.

@@ -57,7 +57,7 @@ docs/                      Architecture, product and provider qualification
 - Database includes 14 tables across public and private schemas, with 3 supported viewing territories (GB, US, ZA).
 - Public catalogue reads are RLS-protected; watchlist/history are restricted to registered users.
 - Provider/scan/offer records are isolated in the unexposed private schema for trusted backend access.
-- No provider has yet been approved for production playback; no real title catalogue or playable streams have been populated.
+- Two initial source candidates (Internet Archive and Wikimedia Commons) are registered as research-required only; every permission remains disabled. No provider is approved for production playback, and no real title catalogue or playable streams have been populated.
 - Android Supabase connection, Edge Functions, discovery workers and first approved provider connector remain future sprint work.
 
 ## Development
