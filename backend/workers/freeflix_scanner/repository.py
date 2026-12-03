@@ -67,3 +67,23 @@ class SupabaseWorkerRepository:
             "p_error_code": error_code,
             "p_retry_delay_seconds": delay_seconds,
         })
+
+    def persist_titles(self, source_id, titles):
+        records = [{
+            "provider_title_id": title.provider_title_id,
+            "title": title.title,
+            "kind": title.kind,
+            "release_year": title.release_year,
+            "production_countries": list(title.production_countries),
+            "metadata_source": title.metadata_source,
+            "synopsis": title.synopsis,
+        } for title in titles]
+        result = self.rpc("persist_discovered_titles", {
+            "p_source_id": source_id,
+            "p_records": records,
+        }) or {}
+        from .worker import PersistResult
+        return PersistResult(
+            added=int(result.get("added_count", 0)),
+            updated=int(result.get("updated_count", 0)),
+        )
