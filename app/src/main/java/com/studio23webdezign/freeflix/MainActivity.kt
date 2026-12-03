@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -56,7 +58,7 @@ fun FreeflixApp() {
                 }
             }
         ) { padding ->
-            Column(Modifier.fillMaxSize().background(Ink).padding(padding).padding(horizontal = 20.dp)) {
+            Column(Modifier.fillMaxSize().background(Ink).padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
