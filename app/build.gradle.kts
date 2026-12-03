@@ -20,8 +20,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.2.0"
-        buildConfigField("String", "SUPABASE_URL", "\\\"$freeflixSupabaseUrl\\\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\\\"$freeflixSupabaseKey\\\"")
+        buildConfigField("String", "SUPABASE_URL", "\"" + freeflixSupabaseUrl + "\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"" + freeflixSupabaseKey + "\"")
     }
     buildFeatures {
         compose = true
