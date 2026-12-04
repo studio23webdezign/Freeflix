@@ -71,10 +71,10 @@ fun FreeflixApp() {
                 }
                 when (selectedTab) {
                     0 -> HomeScreen()
-                    1 -> CataloguePlaceholder("Movies", "Explore free-to-watch films from verified sources.")
-                    2 -> CataloguePlaceholder("Series", "Discover series, seasons and episodes from verified sources.")
-                    3 -> CataloguePlaceholder("Search", "Search the FREEFLIX catalogue.")
-                    else -> CataloguePlaceholder("My List", "Your saved titles will appear here.")
+                    1 -> CatalogueScreen(title = "Movies", kind = "movie", showSearch = true)
+                    2 -> CatalogueScreen(title = "Series", kind = "series", showSearch = true)
+                    3 -> CatalogueScreen(title = "Search the catalogue", kind = null, showSearch = true)
+                    else -> CataloguePlaceholder("My List", "Saved titles will appear here when watchlist sync is connected.")
                 }
             }
         }
