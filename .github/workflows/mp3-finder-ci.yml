@@ -32,9 +32,9 @@ jobs:
           test -x "$SDKMANAGER"
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
-          yes | "$SDKMANAGER" --channel=3 "platforms;android-37.0" "build-tools;36.0.0"
-          if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
-            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          yes | "$SDKMANAGER" --channel=3 "platforms;android-37.2" "build-tools;37.0.0"
+          if [ -d "$SDK_ROOT/platforms/android-37.2" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.2 "$SDK_ROOT/platforms/android-37"
           fi
       - uses: actions/setup-java@v4
         with:
