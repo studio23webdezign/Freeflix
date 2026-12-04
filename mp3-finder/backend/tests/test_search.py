@@ -14,5 +14,5 @@ def test_dork_strips_quotes_and_normalizes_whitespace():
 
 def test_audio_format_supports_common_formats():
     assert audio_format("https://example.org/music/song.mp3") == "mp3"
-    assert audio_format("https://example.org/music/song.flac?download=1") is None
+    assert audio_format("https://example.org/music/song.flac?download=1") == "flac"
     assert audio_format("https://example.org/music/song.m4a") == "m4a"
