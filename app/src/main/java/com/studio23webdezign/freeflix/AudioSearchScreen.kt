@@ -63,7 +63,7 @@ private val AudioMuted = Color(0xFF9AA8BA)
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun AudioSearchScreen() {
+fun AudioSearchScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -80,7 +80,7 @@ fun AudioSearchScreen() {
         keyboard?.hide()
         focusManager.clearFocus()
         pageError = null
-        val dork = "intitle:\\"index of\\" \\"$term\\" (mp3 OR m4a)"
+        val dork = """intitle:"index of" "$term" (mp3 OR m4a)"""
         val encoded = URLEncoder.encode(dork, StandardCharsets.UTF_8.toString())
         val url = "https://www.google.com/search?q=$encoded"
         currentUrl = url
@@ -92,7 +92,7 @@ fun AudioSearchScreen() {
         canGoBack = webView?.canGoBack() == true
     }
 
-    Column(Modifier.fillMaxSize().background(AudioInk).padding(horizontal = 16.dp)) {
+    Column(modifier.fillMaxSize().background(AudioInk).padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(18.dp))
         Text("AUDIO SEARCH", color = AudioAccent, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
