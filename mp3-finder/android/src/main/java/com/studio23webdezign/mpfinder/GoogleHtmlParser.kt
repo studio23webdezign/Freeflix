@@ -25,7 +25,7 @@ internal object GoogleHtmlParser {
         // a result link directly inside .g or .MjjYud without an h3. Restrict
         // fallback candidates to those known result containers so navigation,
         // footer and consent links are never treated as search results.
-        val resultLinks = document.select("a:has(h3), div.MjjYud a[href], div.g a[href]")
+        val resultLinks = document.select("a:has(h3), div.MjjYud a[href], div.g a[href], div.ZINbbc a[href], div.Gx5Zad a[href]")
             .distinctBy { it.attr("href") }
         resultLinks.forEach { anchor ->
             val target = unwrapGoogleUrl(anchor.attr("href")) ?: return@forEach
@@ -113,7 +113,8 @@ internal object GoogleHtmlParser {
         repeat(6) {
             current = current?.parent()
             if (current == null) return null
-            if (current!!.hasClass("MjjYud") || current!!.hasClass("g")) return current
+            if (current!!.hasClass("MjjYud") || current!!.hasClass("g") ||
+                current!!.hasClass("ZINbbc") || current!!.hasClass("Gx5Zad")) return current
         }
         return anchor.parent()
     }
