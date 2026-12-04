@@ -2,6 +2,7 @@ package com.studio23webdezign.freeflix
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.util.Log
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -80,7 +81,9 @@ fun AudioSearchScreen(modifier: Modifier = Modifier) {
         keyboard?.hide()
         focusManager.clearFocus()
         pageError = null
-        val dork = """intitle:"index of" "$term" (mp3 OR m4a)"""
+        val safeTerm = term.replace("\\r", " ").replace("\\n", " ").replace("\\\"", " ").trim()
+        val dork = """intitle:"index of" "$safeTerm" (mp3 OR m4a)"""
+        Log.i("AudioSearch", "AUDIO_SEARCH_START query=$safeTerm dork=$dork")
         val encoded = URLEncoder.encode(dork, StandardCharsets.UTF_8.toString())
         val url = "https://www.google.com/search?q=$encoded"
         currentUrl = url
@@ -181,11 +184,13 @@ fun AudioSearchScreen(modifier: Modifier = Modifier) {
                                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                                     loading = true
                                     pageError = null
+                                    Log.d("AudioSearch", "AUDIO_PAGE_START url=$url")
                                 }
 
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     loading = false
                                     canGoBack = view.canGoBack()
+                                    Log.i("AudioSearch", "AUDIO_PAGE_FINISHED url=$url canGoBack=$canGoBack")
                                 }
 
                                 override fun onReceivedError(
@@ -196,6 +201,24 @@ fun AudioSearchScreen(modifier: Modifier = Modifier) {
                                     if (request.isForMainFrame) {
                                         loading = false
                                         pageError = "Page could not load: ${error.description}"
+                                        Log.e("AudioSearch", "AUDIO_WEB_ERROR url=${request.url} code=${error.errorCode} description=${error.description}")
+                                    }
+                                }
+
+                                override fun onReceivedHttpError(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                    errorResponse: android.webkit.WebResourceResponse
+                                ) {
+                                    if (request.isForMainFrame) {
+                                        val status = errorResponse.statusCode
+                                        loading = false
+                                        pageError = if (status == 429) {
+                                            "Google temporarily rate-limited this search (HTTP 429). Wait before trying again."
+                                        } else {
+                                            "Search page returned HTTP $status."
+                                        }
+                                        Log.w("AudioSearch", "AUDIO_HTTP_ERROR url=${request.url} status=$status reason=${errorResponse.reasonPhrase}")
                                     }
                                 }
                             }
