@@ -36,8 +36,6 @@ private val Ink = Color(0xFF101820)
 private val Gold = Color(0xFFD6AD55)
 private val Muted = Color(0xFF84909C)
 
-data class AudioResult(val title: String, val url: String, val source: String, val format: String)
-
 class SearchViewModel : ViewModel() {
     private val searchEngine = NativeGoogleSearch()
     var query by mutableStateOf("")
