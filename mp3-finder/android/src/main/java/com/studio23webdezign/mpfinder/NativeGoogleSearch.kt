@@ -1,5 +1,6 @@
 package com.studio23webdezign.mpfinder
 
+import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
@@ -7,96 +8,142 @@ import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import org.jsoup.Jsoup
 
 /**
- * On-device Google dork discovery. Requests run sequentially and are bounded
- * to avoid aggressive traffic and excessive memory use on mobile devices.
+ * On-device HTML search client.
+ *
+ * Diagnostics deliberately report response metadata and parser counts, never
+ * dump full HTML pages or complete audio URLs into Logcat.
  */
 class NativeGoogleSearch(
+    private val onDiagnostic: (String) -> Unit = {},
     private val client: OkHttpClient = defaultClient()
 ) {
+    private fun report(message: String) {
+        Log.d(TAG, message)
+        runCatching { onDiagnostic(message) }
+    }
+
     fun search(term: String): List<AudioResult> {
         val query = normalizeQuery(term)
         require(query.isNotBlank()) { "Enter an artist, track or album name." }
 
+        val dorks = DorkQueryBuilder.build(query)
         val directoryPages = linkedSetOf<String>()
         val candidates = linkedMapOf<String, AudioResult>()
         val failures = mutableListOf<String>()
-        var successfulSearches = 0
+        var httpSuccessfulSearches = 0
 
-        DorkQueryBuilder.build(query).forEachIndexed { index, dork ->
+        report("SEARCH_START query=${query.take(100)} dorks=${dorks.size}")
+        dorks.forEachIndexed { index, dork ->
             try {
+                report("DORK_START index=${index + 1}/${dorks.size} query=${dork.take(180)}")
                 val page = fetchGoogleResults(dork, query)
-                successfulSearches++
+                httpSuccessfulSearches++
                 page.directAudio.forEach { result -> candidates.putIfBetter(query, result) }
                 page.directoryPages.forEach { directoryPages.add(it) }
+                report(
+                    "DORK_PARSED index=${index + 1} directAudio=${page.directAudio.size} " +
+                        "directoryPages=${page.directoryPages.size} totals=${candidates.size}/${directoryPages.size}"
+                )
             } catch (error: Exception) {
-                failures += (error.message ?: "Google search failed")
+                val reason = "${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
+                failures += reason
+                report("DORK_FAILED index=${index + 1} reason=$reason")
             }
 
-            // A small pause between queries is deliberate: this is a phone-side
-            // HTML search client, not a high-throughput crawler.
-            if (index < DorkQueryBuilder.build(query).lastIndex) {
+            if (index < dorks.lastIndex) {
                 try {
                     Thread.sleep(QUERY_DELAY_MS)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
+                    report("SEARCH_CANCELLED")
                     throw IllegalStateException("Search was cancelled.")
                 }
             }
         }
 
-        if (successfulSearches == 0) {
+        if (httpSuccessfulSearches == 0) {
+            report("SEARCH_ABORTED all Google requests failed")
             throw IllegalStateException(
                 failures.firstOrNull()
                     ?: "Google could not return search results. Check your connection and try again."
             )
         }
 
-        directoryPages.take(MAX_DIRECTORY_PAGES).forEach { pageUrl ->
+        report("DIRECTORY_SCAN_START pages=${directoryPages.size} limit=$MAX_DIRECTORY_PAGES")
+        directoryPages.take(MAX_DIRECTORY_PAGES).forEachIndexed { index, pageUrl ->
             try {
-                GoogleHtmlParser.parseDirectoryListing(
-                    html = fetchHtml(pageUrl, MAX_DIRECTORY_HTML_BYTES),
-                    pageUrl = pageUrl
-                ).forEach { result -> candidates.putIfBetter(query, result) }
-            } catch (_: Exception) {
-                // A dead, blocked or non-directory page must not fail the
-                // complete search. Other discovered pages remain usable.
+                val html = fetchHtml(pageUrl, MAX_DIRECTORY_HTML_BYTES, "directory ${index + 1}")
+                val parsed = GoogleHtmlParser.parseDirectoryListing(html, pageUrl)
+                parsed.forEach { result -> candidates.putIfBetter(query, result) }
+                report("DIRECTORY_PARSED index=${index + 1} links=${parsed.size} totalCandidates=${candidates.size}")
+            } catch (error: Exception) {
+                report(
+                    "DIRECTORY_FAILED index=${index + 1} host=${safeHost(pageUrl)} " +
+                        "reason=${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
+                )
             }
         }
 
-        return candidates.values
+        val sorted = candidates.values
             .sortedWith(
                 compareByDescending<AudioResult> { relevanceScore(query, it) }
                     .thenBy { it.title.lowercase(Locale.ROOT) }
             )
             .take(MAX_RESULTS)
+
+        report(
+            "SEARCH_COMPLETE query=${query.take(100)} http200Pages=$httpSuccessfulSearches " +
+                "directoryPages=${directoryPages.size} candidates=${candidates.size} returned=${sorted.size}"
+        )
+        if (sorted.isEmpty()) {
+            report("NO_RESULTS_HINT Check Google challenge/consent markers, result-container count, and directory fetch errors above.")
+        }
+        return sorted
     }
 
     private fun fetchGoogleResults(dork: String, query: String): GoogleHtmlParser.SearchPage {
         val url = "https://www.google.com/search?q=${java.net.URLEncoder.encode(dork, StandardCharsets.UTF_8.name())}&num=20&hl=en&gbv=1&filter=0"
-        val html = fetchHtml(url, MAX_SEARCH_HTML_BYTES)
+        val html = fetchHtml(url, MAX_SEARCH_HTML_BYTES, "Google search")
+        val document = Jsoup.parse(html, url)
+        val text = document.text()
+        val title = document.title().take(120)
+        val knownResultAnchors = document.select(
+            "a:has(h3), div.MjjYud a[href], div.g a[href], div.ZINbbc a[href], div.Gx5Zad a[href]"
+        ).size
         val parsed = GoogleHtmlParser.parseGoogleResults(html, url, query)
 
-        val text = org.jsoup.Jsoup.parse(html).text()
+        report(
+            "GOOGLE_HTML title=${title.ifBlank { "(empty)" }} chars=${html.length} " +
+                "knownResultAnchors=$knownResultAnchors directAudio=${parsed.directAudio.size} " +
+                "directoryPages=${parsed.directoryPages.size}"
+        )
+
         if (text.contains("detected unusual traffic", true) ||
             text.contains("Our systems have detected", true) ||
             text.contains("unusual traffic from your computer network", true)
         ) {
-            throw IllegalStateException("Google temporarily requires a verification check. Try again later.")
+            throw IllegalStateException("Google returned an unusual-traffic verification page (HTTP succeeded, search did not).")
         }
-        if (text.contains("Before you continue to Google", true)) {
+        if (text.contains("Before you continue to Google", true) ||
+            text.contains("consent.google.com", true)
+        ) {
             throw IllegalStateException("Google returned a consent page instead of search results.")
         }
-        if (parsed.directoryPages.isEmpty() && parsed.directAudio.isEmpty() &&
-            text.contains("sorry", true) && text.contains("automated", true)
+        if (text.contains("To continue, please type the characters", true) ||
+            text.contains("automated queries", true)
         ) {
-            throw IllegalStateException("Google returned an automated-traffic verification page.")
+            throw IllegalStateException("Google returned an automated-query challenge.")
+        }
+        if (knownResultAnchors == 0 && parsed.directoryPages.isEmpty() && parsed.directAudio.isEmpty()) {
+            report("GOOGLE_MARKUP_UNRECOGNIZED title=${title.ifBlank { "(empty)" }} bodyText=${text.take(220)}")
         }
         return parsed
     }
 
-    private fun fetchHtml(url: String, maxBytes: Int): String {
+    private fun fetchHtml(url: String, maxBytes: Int, label: String): String {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
@@ -104,27 +151,37 @@ class NativeGoogleSearch(
             .header("Accept", "text/html,application/xhtml+xml")
             .build()
 
+        report("HTTP_START label=$label host=${safeHost(url)}")
         client.newCall(request).execute().use { response ->
+            val contentType = response.header("Content-Type").orEmpty()
+            report(
+                "HTTP_RESPONSE label=$label status=${response.code} success=${response.isSuccessful} " +
+                    "host=${response.request.url.host} contentType=${contentType.take(100)} " +
+                    "redirects=${response.priorResponse != null}"
+            )
             if (!response.isSuccessful) {
-                throw IllegalStateException("Request returned HTTP ${response.code}.")
+                throw IllegalStateException("HTTP ${response.code} from ${response.request.url.host}.")
             }
             val finalUrl = response.request.url
             if (finalUrl.scheme != "https") {
                 throw IllegalStateException("The result redirected to an insecure HTTP page.")
             }
-
-            val contentType = response.header("Content-Type").orEmpty()
             if (contentType.isNotBlank() &&
                 !contentType.contains("text/html", true) &&
                 !contentType.contains("application/xhtml", true)
             ) {
-                throw IllegalStateException("The indexed result is not an HTML page.")
+                throw IllegalStateException("Expected HTML but received ${contentType.take(80)}.")
             }
 
             val body = response.body ?: throw IllegalStateException("The server returned an empty response.")
-            return body.byteStream().use { input -> readBounded(input, maxBytes) }
+            val html = body.byteStream().use { input -> readBounded(input, maxBytes) }
+            report("HTTP_BODY label=$label chars=${html.length} truncated=${html.length >= maxBytes}")
+            return html
         }
     }
+
+    private fun safeHost(url: String): String =
+        runCatching { okhttp3.HttpUrl.get(url).host }.getOrDefault("invalid-url")
 
     private fun readBounded(input: InputStream, maxBytes: Int): String {
         val output = ByteArrayOutputStream(minOf(maxBytes, 32 * 1024))
@@ -167,6 +224,7 @@ class NativeGoogleSearch(
             .replace(Regex("\\s+"), " ")
 
     companion object {
+        private const val TAG = "MP3FinderSearch"
         private const val MAX_SEARCH_HTML_BYTES = 1_500_000
         private const val MAX_DIRECTORY_HTML_BYTES = 2_000_000
         private const val MAX_DIRECTORY_PAGES = 20
