@@ -204,7 +204,7 @@ fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
                     TextButton(
                         enabled = vm.diagnostics.isNotEmpty(),
                         onClick = {
-                            clipboard.setText(AnnotatedString(vm.diagnostics.joinToString("\\n")))
+                            clipboard.setText(AnnotatedString(vm.diagnostics.joinToString("\n")))
                             scope.launch { snackbarHostState.showSnackbar("Debug log copied") }
                         }
                     ) {
