@@ -20,14 +20,20 @@ internal object GoogleHtmlParser {
         val directoryPages = linkedSetOf<String>()
         val directAudio = linkedMapOf<String, AudioResult>()
 
-        // Google organic results have a heading. Do not fall back to every
-        // anchor on the page: that was the source of unrelated-page crawling.
-        document.select("a:has(h3)").forEach { anchor ->
+        // Google has several organic-result layouts. Modern desktop markup
+        // often wraps an h3 in the result link; compact/basic markup can expose
+        // a result link directly inside .g or .MjjYud without an h3. Restrict
+        // fallback candidates to those known result containers so navigation,
+        // footer and consent links are never treated as search results.
+        val resultLinks = document.select("a:has(h3), div.MjjYud a[href], div.g a[href]")
+            .distinctBy { it.attr("href") }
+        resultLinks.forEach { anchor ->
             val target = unwrapGoogleUrl(anchor.attr("href")) ?: return@forEach
             val parsed = runCatching { target.toHttpUrl() }.getOrNull() ?: return@forEach
             if (isGoogleHost(parsed.host)) return@forEach
 
-            val title = anchor.selectFirst("h3")?.text().orEmpty().ifBlank { anchor.text() }
+            val title = anchor.selectFirst("h3")?.text().orEmpty()
+                .ifBlank { anchor.text().ifBlank { anchor.attr("aria-label") } }
             val snippet = resultContainer(anchor)?.text().orEmpty()
             val extension = audioExtension(parsed.encodedPath)
             if (extension != null) {
