@@ -32,7 +32,7 @@ jobs:
           test -x "$SDKMANAGER"
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
-          yes | "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
+          yes | "$SDKMANAGER" --channel=3 "platforms;android-37" "build-tools;37.0.0"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
