@@ -1,4 +1,4 @@
-from app.main import audio_format, build_dork
+from app.main import audio_format, build_dork, build_dork_queries, relevance_score
 
 
 def test_dork_contains_directory_pattern_and_user_query():
@@ -10,6 +10,19 @@ def test_dork_contains_directory_pattern_and_user_query():
 
 def test_dork_strips_quotes_and_normalizes_whitespace():
     assert '"AC DC Back In Black"' in build_dork('  AC   DC "Back In Black"  ')
+
+
+def test_search_query_variants_are_unique_and_include_phrase():
+    variants = build_dork_queries("2Pac Changes")
+    assert len(variants) == 2
+    assert '"2Pac Changes"' in variants[0]
+    assert all('intitle:"index of"' in item for item in variants)
+
+
+def test_relevance_ranks_matching_track_filename_higher():
+    exact = relevance_score("2Pac Changes", "2Pac - Changes.mp3", "https://host/music/2Pac-Changes.mp3")
+    partial = relevance_score("2Pac Changes", "2Pac - Brenda's Got a Baby.mp3", "https://host/music/other.mp3")
+    assert exact > partial
 
 
 def test_audio_format_supports_common_formats():
