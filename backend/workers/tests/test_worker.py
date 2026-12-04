@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from freeflix_scanner.models import DiscoveredTitle, SourceConfig, SourceReviewStatus
+from freeflix_scanner.models import DiscoveredTitle
 from freeflix_scanner.worker import PersistResult, ScanWorker
 
 
@@ -35,13 +35,20 @@ def job(slug="provider"):
 
 
 class FakeRepository:
-    def __init__(self, jobs):
+    def __init__(self, jobs, heartbeat_results=None):
         self.jobs = jobs
         self.completed = []
         self.retried = []
+        self.heartbeat_results = list(heartbeat_results or [True] * 10)
+        self.heartbeat_calls = 0
 
     def claim(self, batch_size=1, lease_seconds=300):
         return self.jobs
+
+    def heartbeat(self, job, lease_seconds=300):
+        result = self.heartbeat_results[self.heartbeat_calls]
+        self.heartbeat_calls += 1
+        return result
 
     def complete(self, job, **counts):
         self.completed.append((job, counts))
@@ -84,7 +91,21 @@ class ScanWorkerTests(unittest.TestCase):
         self.assertEqual(summary["completed"], 1)
         self.assertEqual(len(persisted), 1)
         self.assertEqual(repo.completed[0][1]["added"], 1)
+        self.assertEqual(repo.heartbeat_calls, 3)
         self.assertEqual(repo.retried, [])
+
+    def test_expired_lease_after_discovery_prevents_persistence(self):
+        repo = FakeRepository([job()], heartbeat_results=[True, False])
+        persisted = []
+        worker = ScanWorker(
+            repo,
+            {"provider": FakeConnector},
+            lambda source_id, titles: persisted.extend(titles) or PersistResult(),
+        )
+        summary = worker.run_once()
+        self.assertEqual(summary["claim_lost"], 1)
+        self.assertEqual(persisted, [])
+        self.assertEqual(repo.completed, [])
 
     def test_missing_connector_is_retried_not_falsely_completed(self):
         repo = FakeRepository([job()])
