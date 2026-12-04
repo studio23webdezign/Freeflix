@@ -1,5 +1,6 @@
 package com.studio23webdezign.freeflix
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,7 +40,8 @@ import kotlinx.coroutines.delay
 fun CatalogueScreen(
     title: String,
     kind: String? = null,
-    showSearch: Boolean = true
+    showSearch: Boolean = true,
+    onTitleClick: (String) -> Unit = {}
 ) {
     val repository = remember { SupabaseCatalogueRepository() }
     var search by remember { mutableStateOf("") }
@@ -105,7 +107,7 @@ fun CatalogueScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items.forEach { item ->
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().clickable { onTitleClick(item.id) },
                             colors = CardDefaults.cardColors(containerColor = Color(0xFF151D2B)),
                             shape = RoundedCornerShape(14.dp)
                         ) {
