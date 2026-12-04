@@ -37,8 +37,6 @@ class SupabaseWorkerRepository:
                 raw = response.read()
                 return json.loads(raw.decode("utf-8")) if raw else None
         except HTTPError as exc:
-            # Do not include response bodies: database errors may contain
-            # schema details and should not be copied into worker logs.
             raise RuntimeError(f"supabase_rpc_http_{exc.code}") from None
         except (URLError, TimeoutError):
             raise RuntimeError("supabase_rpc_network_error") from None
@@ -48,6 +46,13 @@ class SupabaseWorkerRepository:
             "p_batch_size": batch_size,
             "p_lease_seconds": lease_seconds,
         }) or []
+
+    def heartbeat(self, job, lease_seconds=300):
+        return self.rpc("heartbeat_scan_job", {
+            "p_scan_run_id": job["scan_run_id"],
+            "p_claim_token": job["claim_token"],
+            "p_lease_seconds": lease_seconds,
+        })
 
     def complete(self, job, discovered=0, added=0, updated=0, unavailable=0, errors=0):
         return self.rpc("complete_scan_job", {
