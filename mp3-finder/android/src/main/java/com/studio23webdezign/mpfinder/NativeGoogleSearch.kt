@@ -47,6 +47,13 @@ class NativeGoogleSearch(
                     "DORK_PARSED index=${index + 1} directAudio=${page.directAudio.size} " +
                         "directoryPages=${page.directoryPages.size} totals=${candidates.size}/${directoryPages.size}"
                 )
+            } catch (error: GoogleRateLimitException) {
+                val retry = error.retryAfterSeconds?.let { " retryAfterSeconds=$it" } ?: ""
+                val reason = error.message ?: "Google rate-limited this request."
+                failures += reason
+                report("GOOGLE_RATE_LIMITED index=${index + 1} host=${error.host}$retry; stopping remaining dorks")
+                // A 429 applies to the client/network, not just this query. Stop here.
+                break
             } catch (error: Exception) {
                 val reason = "${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
                 failures += reason
@@ -65,7 +72,7 @@ class NativeGoogleSearch(
         }
 
         if (httpSuccessfulSearches == 0) {
-            report("SEARCH_ABORTED all Google requests failed")
+            report("SEARCH_ABORTED no Google search pages were available")
             throw IllegalStateException(
                 failures.firstOrNull()
                     ?: "Google could not return search results. Check your connection and try again."
@@ -159,6 +166,11 @@ class NativeGoogleSearch(
                     "host=${response.request.url.host} contentType=${contentType.take(100)} " +
                     "redirects=${response.priorResponse != null}"
             )
+            if (response.code == 429) {
+                val retryAfter = parseRetryAfterSeconds(response.header("Retry-After"))
+                report("HTTP_RATE_LIMIT label=$label retryAfter=${retryAfter ?: "unspecified"}")
+                throw GoogleRateLimitException(response.request.url.host, retryAfter)
+            }
             if (!response.isSuccessful) {
                 throw IllegalStateException("HTTP ${response.code} from ${response.request.url.host}.")
             }
@@ -182,6 +194,15 @@ class NativeGoogleSearch(
 
     private fun safeHost(url: String): String =
         runCatching { java.net.URI(url).host ?: "invalid-url" }.getOrDefault("invalid-url")
+
+    private fun parseRetryAfterSeconds(value: String?): Long? {
+        if (value.isNullOrBlank()) return null
+        value.trim().toLongOrNull()?.let { return it.coerceAtLeast(0) }
+        return runCatching {
+            val retryAt = java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+            java.time.Duration.between(java.time.Instant.now(), retryAt).seconds.coerceAtLeast(0)
+        }.getOrNull()
+    }
 
     private fun readBounded(input: InputStream, maxBytes: Int): String {
         val output = ByteArrayOutputStream(minOf(maxBytes, 32 * 1024))
@@ -242,6 +263,13 @@ class NativeGoogleSearch(
             .build()
     }
 }
+
+internal class GoogleRateLimitException(val host: String, val retryAfterSeconds: Long?) :
+    IllegalStateException(buildString {
+        append("Google rate limit (HTTP 429) from ").append(host).append(". ")
+        if (retryAfterSeconds != null) append("Wait approximately ").append(retryAfterSeconds).append(" seconds before trying again.")
+        else append("Wait a while before trying again.")
+    })
 
 /** Deterministic query expansion: easy to unit-test and tune independently. */
 internal object DorkQueryBuilder {
