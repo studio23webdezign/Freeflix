@@ -51,13 +51,17 @@ class SearchViewModel : ViewModel() {
         if (term.isEmpty() || loading) return
         loading = true
         error = null
+        results = emptyList()
         searched = true
+
         viewModelScope.launch {
             try {
                 val found = withContext(Dispatchers.IO) { searchEngine.search(term) }
                 results = found
-                withContext(Dispatchers.IO) { NativeStore(context).recordSearch(term, found.size) }
-                if (found.isEmpty()) error = "No audio files found in the indexed directories. Try the artist and track name."
+                withContext(Dispatchers.IO) { NativeStore(context.applicationContext).recordSearch(term, found.size) }
+                if (found.isEmpty()) {
+                    error = "Google returned no matching audio files. Try an artist and track name, or a different spelling."
+                }
             } catch (e: Exception) {
                 results = emptyList()
                 error = e.message ?: "Search failed. Check your internet connection and try again."
@@ -78,33 +82,57 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Color(0xFF19232D))) {
-        Scaffold(containerColor = Ink) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Scaffold(
+            containerColor = Ink,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.MusicNote, null, tint = Gold, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = Gold, modifier = Modifier.size(30.dp))
                     Spacer(Modifier.width(9.dp))
                     Text("MP3 FINDER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                     Spacer(Modifier.weight(1f))
                     Text("BETA", color = Gold, style = MaterialTheme.typography.labelSmall)
                 }
+
                 Spacer(Modifier.height(30.dp))
                 Text("Find your music.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(6.dp))
-                Text("Search Google for indexed audio directories. No account, API key or separate server.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Search Google for indexed audio directories. No account, API key or separate server.",
+                    color = Muted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 Spacer(Modifier.height(22.dp))
+
                 OutlinedTextField(
-                    value = vm.query, onValueChange = { vm.query = it },
+                    value = vm.query,
+                    onValueChange = { vm.query = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("Artist, song or album") },
-                    singleLine = true, shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                    enabled = !vm.loading,
+                    shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { vm.search(context) }),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Gold, unfocusedBorderColor = Color(0xFF34414D),
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White
+                        focusedBorderColor = Gold,
+                        unfocusedBorderColor = Color(0xFF34414D),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = Gold
                     )
                 )
+
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = { vm.search(context) },
@@ -113,24 +141,76 @@ fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                 ) {
-                    if (vm.loading) CircularProgressIndicator(Modifier.size(19.dp), color = Ink, strokeWidth = 2.dp)
-                    else { Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text("SEARCH MUSIC", fontWeight = FontWeight.Bold) }
+                    if (vm.loading) {
+                        CircularProgressIndicator(Modifier.size(19.dp), color = Ink, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Text("SEARCHING GOOGLE", fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(Icons.Default.Search, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("SEARCH MUSIC", fontWeight = FontWeight.Bold)
+                    }
                 }
+
                 Spacer(Modifier.height(24.dp))
                 Text("SEARCH RESULTS", color = Gold, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                vm.error?.let { Text(it, color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall) }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+
+                when {
+                    vm.loading -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = Gold, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Cycling Google dorks and checking indexed pages…", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    vm.error != null -> {
+                        Text(vm.error.orEmpty(), color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall)
+                    }
+                    vm.results.isNotEmpty() -> {
+                        Text("${vm.results.size} matching audio files", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    !vm.searched -> {
+                        Text("Enter an artist, track or album to begin.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     items(vm.results, key = { it.url }) { result ->
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF19232D)), shape = RoundedCornerShape(14.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.MusicNote, null, tint = Gold, modifier = Modifier.size(28.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF19232D)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.MusicNote, contentDescription = null, tint = Gold, modifier = Modifier.size(28.dp))
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(result.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                    Text("${result.format} · ${result.source}", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    Text(
+                                        "${result.format} · ${result.source}",
+                                        color = Muted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
                                 }
-                                IconButton(onClick = { enqueueDownload(context, result) }) {
+                                IconButton(
+                                    onClick = {
+                                        val message = enqueueDownload(context, result)
+                                        scope.launch { snackbarHostState.showSnackbar(message) }
+                                    }
+                                ) {
                                     Icon(Icons.Default.Download, contentDescription = "Download ${result.title}", tint = Gold)
                                 }
                             }
@@ -142,13 +222,29 @@ fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
     }
 }
 
-private fun enqueueDownload(context: Context, result: AudioResult) {
-    val filename = result.title.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(100)
-    val request = DownloadManager.Request(Uri.parse(result.url))
-        .setTitle(filename)
-        .setDescription("Downloading with MP3 Finder")
-        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, filename)
-        .setAllowedOverMetered(true).setAllowedOverRoaming(false)
-    (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+private fun enqueueDownload(context: Context, result: AudioResult): String {
+    return try {
+        val uri = Uri.parse(result.url)
+        require(uri.scheme == "https" || uri.scheme == "http") { "This result has an invalid download URL." }
+        require(!uri.host.isNullOrBlank()) { "This result has an invalid download host." }
+
+        val rawName = result.title.substringAfterLast('/').ifBlank { "audio_file.${result.format.lowercase()}" }
+        val safeName = rawName.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
+            .ifBlank { "audio_file.${result.format.lowercase()}" }
+
+        val request = DownloadManager.Request(uri)
+            .setTitle(safeName)
+            .setDescription("Downloading with MP3 Finder")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, safeName)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            ?: return "Android download service is unavailable."
+        manager.enqueue(request)
+        "Download queued: $safeName"
+    } catch (e: Exception) {
+        "Could not start download: ${e.message ?: "invalid audio link"}"
+    }
 }
