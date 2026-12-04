@@ -118,7 +118,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - Legacy PEND migration-history rows remain in Supabase, but the old PEND application tables were removed after approval.
 - Supabase security/performance/health issue checks currently report no findings.
 - All seven private ingestion tables have RLS enabled with service-role-only policies; a matching migration file is committed.
-- GitHub Actions Android CI run #45 passed, including Python worker tests, Android unit tests, debug APK build and APK artifact upload. Lease-heartbeat and SQL retry-state hardening have been committed after that run; a fresh CI run is pending verification.
+- GitHub Actions Android CI run #54 passed on commit `eed396c599a6329849ef2b31b93050a5cfd7f1ed`, including Python worker tests, Android unit tests, debug APK build and APK artifact upload.
 - The Python scanner core refuses disabled/unapproved sources and filters out titles outside the UK/US and 1990+ scope.
 - No source is approved yet; no production catalogue or playable offer has been seeded.
 - Worker queue and draft-ingestion SQL smoke test passed inside a transaction and rolled back cleanly; no fixture titles, scan runs or sources remain.
@@ -139,7 +139,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 
 ## Sprint 4 addendum — Protected scan queue
 
-**Status:** Queue and enqueue endpoint deployed; worker execution not yet implemented.
+**Status:** Queue and enqueue endpoint deployed; worker processor and lease/retry primitives are tested, but hosted execution and a qualified connector are still pending.
 - [x] Add a unique per-source idempotency index for scan runs.
 - [x] Add a `SECURITY INVOKER` enqueue RPC with `search_path` pinned and execution restricted to `service_role`.
 - [x] Require a backend-only `FREEFLIX_SCAN_SECRET` header at the Edge Function boundary.
@@ -162,4 +162,4 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 
 - Internet Archive remains disabled: its own rights guidance warns that item rights are not guaranteed and many works are non-commercial/attribution-only. See `docs/source-research/internet-archive.md`.
 - YouTube is not approved as a general multi-channel source: standard API policies restrict API-data aggregation to channels under the same content owner and require official-player integrity. See `docs/source-research/youtube.md`.
-- No production provider has been approved or enabled. The draft-ingestion RPC rejects sources that are not currently eligible; no production titles or offers have been created.
+- No production provider has been approved or enabled. The draft-ingestion RPC rejects sources that are not currently eligible; no production titles or offers have been created.\n- Provider review (December 2026) found no general-purpose third-party catalogue/playback permission among the reviewed Tubi, Pluto TV, Plex, BBC, Internet Archive and YouTube candidates. See `docs/source-research/provider-qualification-review-2026-12.md`. Pluto TV requires a formal partner route; Plex free Live TV excludes South Africa; BBC iPlayer is UK-restricted. These candidates remain disabled.
