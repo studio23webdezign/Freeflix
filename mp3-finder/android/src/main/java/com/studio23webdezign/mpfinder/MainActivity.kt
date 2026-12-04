@@ -23,6 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -37,7 +41,10 @@ private val Gold = Color(0xFFD6AD55)
 private val Muted = Color(0xFF84909C)
 
 class SearchViewModel : ViewModel() {
-    private val searchEngine = NativeGoogleSearch()
+    var diagnostics by mutableStateOf<List<String>>(emptyList())
+    private val searchEngine = NativeGoogleSearch(onDiagnostic = { line ->
+        viewModelScope.launch { diagnostics = (diagnostics + line).takeLast(100) }
+    })
     var query by mutableStateOf("")
     var results by mutableStateOf<List<AudioResult>>(emptyList())
     var loading by mutableStateOf(false)
@@ -51,6 +58,8 @@ class SearchViewModel : ViewModel() {
         error = null
         results = emptyList()
         searched = true
+        diagnostics = emptyList()
+        diagnostics = listOf("UI_SEARCH_START query=$term")
 
         viewModelScope.launch {
             try {
@@ -58,11 +67,12 @@ class SearchViewModel : ViewModel() {
                 results = found
                 withContext(Dispatchers.IO) { NativeStore(context.applicationContext).recordSearch(term, found.size) }
                 if (found.isEmpty()) {
-                    error = "Google returned no matching audio files. Try an artist and track name, or a different spelling."
+                    error = "No audio results were parsed. Open the debug log below to see whether Google blocked the request or the page parser found no links."
                 }
             } catch (e: Exception) {
                 results = emptyList()
                 error = e.message ?: "Search failed. Check your internet connection and try again."
+                diagnostics = (diagnostics + "UI_SEARCH_ERROR ${e.javaClass.simpleName}: ${e.message}").takeLast(100)
             } finally {
                 loading = false
             }
@@ -82,6 +92,8 @@ class MainActivity : ComponentActivity() {
 fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    var showDiagnostics by remember { mutableStateOf(false) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Color(0xFF19232D))) {
         Scaffold(
@@ -175,6 +187,56 @@ fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
                     !vm.searched -> {
                         Text("Enter an artist, track or album to begin.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
+                        Text(
+                            if (showDiagnostics) "HIDE DEBUG LOG" else "SHOW DEBUG LOG",
+                            color = Gold,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        enabled = vm.diagnostics.isNotEmpty(),
+                        onClick = {
+                            clipboard.setText(AnnotatedString(vm.diagnostics.joinToString("\\n")))
+                            scope.launch { snackbarHostState.showSnackbar("Debug log copied") }
+                        }
+                    ) {
+                        Text("COPY LOG", color = if (vm.diagnostics.isNotEmpty()) Gold else Muted)
+                    }
+                }
+                if (showDiagnostics) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 210.dp),
+                        color = Color(0xFF0B1117),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(10.dp)
+                        ) {
+                            if (vm.diagnostics.isEmpty()) {
+                                Text("No diagnostics yet. Run a search first.", color = Muted)
+                            } else {
+                                vm.diagnostics.forEach { line ->
+                                    Text(
+                                        line,
+                                        color = Color(0xFFB9C7D3),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
 
                 LazyColumn(
