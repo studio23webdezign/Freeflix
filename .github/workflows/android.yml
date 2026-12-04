@@ -1,12 +1,15 @@
 name: Android CI
 on:
   push:
-    branches: [main]
+    branches: [main, feature/mp3-finder-rebuild]
   pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest

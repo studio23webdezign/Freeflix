@@ -60,6 +60,9 @@ fun FreeflixApp() {
                 }
             }
         ) { padding ->
+            if (selectedTab == 3 && selectedTitleId == null) {
+                AudioSearchScreen(Modifier.padding(padding))
+            } else {
             Column(Modifier.fillMaxSize().background(Ink).padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -77,9 +80,10 @@ fun FreeflixApp() {
                     0 -> HomeScreen(onTitleClick = { selectedTitleId = it })
                     1 -> CatalogueScreen(title = "Movies", kind = "movie", showSearch = true, onTitleClick = { selectedTitleId = it })
                     2 -> CatalogueScreen(title = "Series", kind = "series", showSearch = true, onTitleClick = { selectedTitleId = it })
-                    3 -> CatalogueScreen(title = "Search the catalogue", kind = null, showSearch = true, onTitleClick = { selectedTitleId = it })
+                    3 -> AudioSearchScreen()
                     else -> CataloguePlaceholder("My List", "Saved titles will appear here when watchlist sync is connected.")
                 }
+            }
             }
         }
     }
