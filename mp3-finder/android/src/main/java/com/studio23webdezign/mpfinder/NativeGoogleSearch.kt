@@ -29,6 +29,8 @@ class NativeGoogleSearch(
         val query = normalizeQuery(term)
         require(query.isNotBlank()) { "Enter an artist, track or album name." }
 
+        // Deliberately issue exactly one Google dork per search. A 429 is
+        // network-wide for this client, so there is no value in cycling dorks.
         val dorks = DorkQueryBuilder.build(query)
         val directoryPages = linkedSetOf<String>()
         val candidates = linkedMapOf<String, AudioResult>()
@@ -51,23 +53,12 @@ class NativeGoogleSearch(
                 val retry = error.retryAfterSeconds?.let { " retryAfterSeconds=$it" } ?: ""
                 val reason = error.message ?: "Google rate-limited this request."
                 failures += reason
-                report("GOOGLE_RATE_LIMITED index=${index + 1} host=${error.host}$retry; stopping remaining dorks")
-                // A 429 applies to the client/network, not just this query. Stop here.
+                report("GOOGLE_RATE_LIMITED index=${index + 1} host=${error.host}$retry; stopping search")
                 break
             } catch (error: Exception) {
                 val reason = "${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
                 failures += reason
                 report("DORK_FAILED index=${index + 1} reason=$reason")
-            }
-
-            if (index < dorks.lastIndex) {
-                try {
-                    Thread.sleep(QUERY_DELAY_MS)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    report("SEARCH_CANCELLED")
-                    throw IllegalStateException("Search was cancelled.")
-                }
             }
         }
 
@@ -250,7 +241,6 @@ class NativeGoogleSearch(
         private const val MAX_DIRECTORY_HTML_BYTES = 2_000_000
         private const val MAX_DIRECTORY_PAGES = 20
         private const val MAX_RESULTS = 80
-        private const val QUERY_DELAY_MS = 550L
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
@@ -271,7 +261,7 @@ internal class GoogleRateLimitException(val host: String, val retryAfterSeconds:
         else append("Wait a while before trying again.")
     })
 
-/** Deterministic query expansion: easy to unit-test and tune independently. */
+/** Builds the single focused dork used for each search. */
 internal object DorkQueryBuilder {
     fun build(query: String): List<String> {
         val clean = query.trim()
@@ -280,14 +270,6 @@ internal object DorkQueryBuilder {
             .replace(Regex("\\s+"), " ")
         require(clean.isNotBlank()) { "Search query cannot be empty." }
 
-        return listOf(
-            """intitle:"index of" "$clean" (mp3 OR m4a OR flac OR aac)""",
-            """intitle:"index of" ("music" OR "mp3" OR "audio") "$clean"""",
-            """"$clean" (inurl:mp3 OR inurl:music OR inurl:audio)""",
-            """"$clean" ("Index of" OR "directory listing") (mp3 OR m4a)""",
-            """"$clean" (filetype:mp3 OR filetype:m4a)""",
-            """inurl:"/music/" "$clean" (mp3 OR m4a)""",
-            """inurl:"/audio/" "$clean" (mp3 OR m4a)"""
-        ).distinct()
+        return listOf("""intitle:"index of" "$clean" (mp3 OR m4a OR flac OR aac)""")
     }
 }
