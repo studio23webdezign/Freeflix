@@ -163,3 +163,20 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - Internet Archive remains disabled: its own rights guidance warns that item rights are not guaranteed and many works are non-commercial/attribution-only. See `docs/source-research/internet-archive.md`.
 - YouTube is not approved as a general multi-channel source: standard API policies restrict API-data aggregation to channels under the same content owner and require official-player integrity. See `docs/source-research/youtube.md`.
 - No production provider has been approved or enabled. The draft-ingestion RPC rejects sources that are not currently eligible; no production titles or offers have been created.\n- Provider review (December 2026) found no general-purpose third-party catalogue/playback permission among the reviewed Tubi, Pluto TV, Plex, BBC, Internet Archive and YouTube candidates. See `docs/source-research/provider-qualification-review-2026-12.md`. Pluto TV requires a formal partner route; Plex free Live TV excludes South Africa; BBC iPlayer is UK-restricted. These candidates remain disabled.
+
+
+## Sprint 4 addendum — Persistent worker runtime
+
+**Status:** Runtime and Render Blueprint committed; deployment plan is blocked because the Render workspace requires payment information before provisioning the selected background-worker compute plan.
+
+- [x] Add a Python 3.12 long-running worker entrypoint with graceful SIGTERM/SIGINT shutdown.
+- [x] Poll the protected Supabase lease queue with bounded batch and lease settings.
+- [x] Keep provider connectors fail-closed; no connector is registered until qualification is complete.
+- [x] Avoid logging exception messages that may contain request URLs or credentials.
+- [x] Add a non-root Docker image for the worker.
+- [x] Add a Frankfurt Render background-worker Blueprint with backend-only service-role secret input.
+- [ ] Complete Render Blueprint provisioning after payment information is available and the plan is approved.
+- [ ] Configure the worker's service-role secret and verify a clean startup against the FREEFLIX Supabase project.
+- [ ] Add provider connector and end-to-end scan status reporting.
+
+**Current limitation:** The worker can consume and process approved connectors, but the connector registry is intentionally empty. No source is enabled and no production scan is possible yet.
