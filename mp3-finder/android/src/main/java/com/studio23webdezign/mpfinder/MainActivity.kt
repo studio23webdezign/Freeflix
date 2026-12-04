@@ -31,6 +31,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -46,10 +48,10 @@ class SearchRepository {
     fun search(query: String): List<AudioResult> {
         val body = JSONObject().put("query", query).toString()
         val request = Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/') + "/api/search")
-            .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), body)).build()
+            .post(body.toRequestBody("application/json".toMediaType())).build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Search service returned HTTP ${response.code()}")
-            val json = JSONObject(response.body()?.string() ?: "{}")
+            if (!response.isSuccessful) error("Search service returned HTTP ${response.code}")
+            val json = JSONObject(response.body?.string() ?: "{}")
             val items = json.optJSONArray("results") ?: return emptyList()
             return (0 until items.length()).map { i ->
                 val item = items.getJSONObject(i)
