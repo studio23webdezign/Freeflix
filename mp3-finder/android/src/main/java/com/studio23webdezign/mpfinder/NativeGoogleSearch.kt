@@ -36,7 +36,7 @@ class NativeGoogleSearch(
         var httpSuccessfulSearches = 0
 
         report("SEARCH_START query=${query.take(100)} dorks=${dorks.size}")
-        dorks.forEachIndexed { index, dork ->
+        for ((index, dork) in dorks.withIndex()) {
             try {
                 report("DORK_START index=${index + 1}/${dorks.size} query=${dork.take(180)}")
                 val page = fetchGoogleResults(dork, query)
