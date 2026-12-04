@@ -10,52 +10,83 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * Fully on-device search pipeline. It uses Google's public HTML search page,
- * not a paid search API or a remote application backend.
+ * On-device Google dork search. Search pages and directory pages are fetched
+ * directly by the Android device; no remote application backend or paid API.
  */
 class NativeGoogleSearch {
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
-        .callTimeout(35, TimeUnit.SECONDS)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     fun search(term: String): List<AudioResult> {
-        val clean = term.trim()
-        require(clean.isNotEmpty()) { "Enter an artist or track name." }
+        val clean = term.trim().replace(Regex("[\\r\\n\\t]+"), " ").replace("\"", "")
+        require(clean.isNotBlank()) { "Enter an artist or track name." }
 
-        val dorks = listOf(
-            """intitle:"index of" ("/music" OR "/mp3" OR "/audio") "$clean"""",
-            """intitle:"index of" "$clean" (mp3 OR m4a OR flac OR aac)""",
-            """("$clean") (inurl:mp3 OR inurl:music OR inurl:audio)"""
-        )
+        val dorks = buildList {
+            add("""intitle:"index of" "$clean" (mp3 OR m4a OR flac OR aac)""")
+            add("""intitle:"index of" ("music" OR "mp3" OR "audio") "$clean"""")
+            add("""("$clean") (inurl:mp3 OR inurl:music OR inurl:audio)""")
+            add("""("$clean") ("Index of" OR "directory listing") (mp3 OR m4a)""")
+            add("""("$clean") filetype:mp3 OR filetype:m4a""")
+            add("""inurl:"/music/" "$clean" (mp3 OR m4a)""")
+            add("""inurl:"/audio/" "$clean" (mp3 OR m4a)""")
+        }.distinct()
 
         val directoryPages = linkedSetOf<String>()
+        val directFiles = linkedMapOf<String, AudioResult>()
+        val failures = mutableListOf<String>()
+        var successfulSearches = 0
+
         dorks.forEach { dork ->
-            googleResults(dork).forEach { directoryPages.add(it) }
+            try {
+                val page = googleResults(dork)
+                successfulSearches++
+                page.directFiles.forEach { result ->
+                    directFiles.putIfBetter(clean, result)
+                }
+                page.directoryPages.forEach { directoryPages.add(it) }
+            } catch (e: Exception) {
+                failures += (e.message ?: "Google search failed")
+            }
         }
 
-        val found = linkedMapOf<String, AudioResult>()
-        directoryPages.take(18).forEach { pageUrl ->
+        if (successfulSearches == 0) {
+            throw IllegalStateException(
+                failures.firstOrNull()
+                    ?: "Google could not return search results. Check your connection and try again."
+            )
+        }
+
+        val found = directFiles
+        directoryPages.take(MAX_DIRECTORY_PAGES).forEach { pageUrl ->
             runCatching { extractAudioLinks(pageUrl) }
                 .getOrDefault(emptyList())
-                .forEach { result ->
-                    val key = result.url.substringBefore("?").lowercase(Locale.ROOT)
-                    val previous = found[key]
-                    if (previous == null || score(clean, result) > score(clean, previous)) {
-                        found[key] = result
-                    }
-                }
+                .forEach { result -> found.putIfBetter(clean, result) }
         }
-        return found.values.sortedByDescending { score(clean, it) }.take(100)
+
+        return found.values
+            .sortedWith(compareByDescending<AudioResult> { score(clean, it) }.thenBy { it.title.lowercase(Locale.ROOT) })
+            .take(MAX_RESULTS)
     }
 
-    private fun googleResults(dork: String): List<String> {
+    private data class GooglePageResults(
+        val directoryPages: List<String>,
+        val directFiles: List<AudioResult>
+    )
+
+    private fun googleResults(dork: String): GooglePageResults {
         val url = "https://www.google.com/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", dork)
             .addQueryParameter("num", "20")
+            .addQueryParameter("hl", "en")
+            .addQueryParameter("gbv", "1")
+            .addQueryParameter("filter", "0")
             .build()
+
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
@@ -64,73 +95,171 @@ class NativeGoogleSearch {
             .build()
 
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Google search returned HTTP ${response.code}")
-            val html = response.body?.string().orEmpty()
-            if (html.contains("unusual traffic", true) ||
-                html.contains("Our systems have detected", true) ||
-                html.contains("consent.google.com", true) && html.length < 80_000) {
-                error("Google is asking to verify this search. Wait a while and try again.")
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Google search returned HTTP ${response.code}.")
             }
+
+            val html = response.body?.string().orEmpty()
+            if (html.isBlank()) throw IllegalStateException("Google returned an empty search page.")
+
             val document = Jsoup.parse(html, response.request.url.toString())
-            return document.select("a[href]")
-                .mapNotNull { anchor -> unwrapGoogleUrl(anchor.attr("href")) }
-                .filter { it.startsWith("https://") || it.startsWith("http://") }
-                .filterNot { it.contains("google.com") || it.contains("googleusercontent.com") }
-                .filter { urlString ->
-                    val host = runCatching { urlString.toHttpUrl().host }.getOrNull().orEmpty()
-                    host.isNotBlank()
+            val pageText = document.text()
+            if (pageText.contains("detected unusual traffic", true) ||
+                pageText.contains("Our systems have detected", true) ||
+                pageText.contains("unusual traffic from your computer network", true)
+            ) {
+                throw IllegalStateException("Google temporarily requires a verification check. Try again later.")
+            }
+            if (document.selectFirst("form[action*=/sorry]") != null) {
+                throw IllegalStateException("Google returned a verification page instead of search results.")
+            }
+            if (pageText.contains("Before you continue to Google", true) ||
+                response.request.url.host.contains("consent.google", true)
+            ) {
+                throw IllegalStateException("Google returned a consent page instead of search results.")
+            }
+
+            val directoryPages = linkedSetOf<String>()
+            val directFiles = linkedMapOf<String, AudioResult>()
+            val resultAnchors = document.select("a:has(h3)")
+            val anchors = if (resultAnchors.isNotEmpty()) resultAnchors else document.select("a[href]")
+
+            anchors.forEach { anchor ->
+                val target = unwrapGoogleUrl(anchor.attr("href")) ?: return@forEach
+                val parsed = runCatching { target.toHttpUrl() }.getOrNull() ?: return@forEach
+                if (isGoogleHost(parsed.host)) return@forEach
+
+                val audioFormat = audioExtension(parsed.encodedPath)
+                if (audioFormat != null) {
+                    val filename = parsed.pathSegments.lastOrNull().orEmpty().ifBlank { anchor.text().ifBlank { "Audio file" } }
+                    directFiles.putIfBetter(
+                        dork,
+                        AudioResult(filename, target, parsed.host, audioFormat.removePrefix(".").uppercase(Locale.ROOT))
+                    )
+                    return@forEach
                 }
-                .distinct()
+
+                val contextText = anchor.parent()?.parent()?.text().orEmpty()
+                val anchorText = anchor.text()
+                val urlLooksLikeDirectory = parsed.encodedPath.contains(Regex("/(music|mp3|audio|files|downloads?)/", RegexOption.IGNORE_CASE))
+                val resultLooksLikeDirectory = anchorText.contains("index of", true) ||
+                    contextText.contains("index of", true) ||
+                    contextText.contains("directory listing", true)
+
+                if (urlLooksLikeDirectory || resultLooksLikeDirectory || resultAnchors.isNotEmpty()) {
+                    directoryPages.add(parsed.newBuilder().fragment(null).build().toString())
+                }
+            }
+
+            return GooglePageResults(directoryPages.toList(), directFiles.values.toList())
         }
     }
 
     private fun unwrapGoogleUrl(href: String): String? {
-        if (href.startsWith("/url?")) {
-            val query = href.substringAfter("?", "")
-            val target = query.split("&").firstOrNull { it.startsWith("q=") }?.substringAfter("q=")
-                ?: return null
-            return runCatching { URLDecoder.decode(target, StandardCharsets.UTF_8.name()) }.getOrNull()
+        val resolved = runCatching {
+            "https://www.google.com".toHttpUrl().resolve(href)
+        }.getOrNull() ?: return null
+
+        if (!isGoogleHost(resolved.host)) {
+            return resolved.toString().takeIf { it.startsWith("http://") || it.startsWith("https://") }
         }
-        if (href.startsWith("http://") || href.startsWith("https://")) return href
+
+        if (resolved.encodedPath == "/url") {
+            val target = resolved.queryParameter("q")
+                ?: resolved.queryParameter("url")
+                ?: resolved.queryParameter("adurl")
+                ?: return null
+            return decodeGoogleTarget(target)
+        }
         return null
     }
 
+    private fun decodeGoogleTarget(value: String): String? {
+        val decoded = runCatching {
+            URLDecoder.decode(value, StandardCharsets.UTF_8.name())
+        }.getOrDefault(value)
+        val parsed = runCatching { decoded.toHttpUrl() }.getOrNull() ?: return null
+        return parsed.toString().takeIf { parsed.scheme == "https" || parsed.scheme == "http" }
+    }
+
     private fun extractAudioLinks(pageUrl: String): List<AudioResult> {
-        val request = Request.Builder().url(pageUrl).header("User-Agent", USER_AGENT).build()
+        val request = Request.Builder()
+            .url(pageUrl)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+            .build()
+
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return emptyList()
-            val type = response.header("Content-Type").orEmpty()
-            if (!type.contains("text/html", true)) return emptyList()
-            val html = response.body?.string()?.take(MAX_PAGE_CHARS).orEmpty()
-            val document = Jsoup.parse(html, pageUrl)
+
+            val finalUrl = response.request.url
+            val contentType = response.header("Content-Type").orEmpty()
+            val html = response.body?.string().orEmpty()
+            if (html.isBlank() || (contentType.isNotBlank() &&
+                    !contentType.contains("text/html", true) &&
+                    !contentType.contains("application/xhtml", true))
+            ) return emptyList()
+
+            val document = Jsoup.parse(html.take(MAX_PAGE_CHARS), finalUrl.toString())
             return document.select("a[href]")
                 .mapNotNull { anchor ->
                     val absolute = anchor.absUrl("href")
-                    val path = runCatching { absolute.substringBefore("?").substringBefore("#") }.getOrNull() ?: return@mapNotNull null
-                    val extension = AUDIO_EXTENSIONS.firstOrNull { path.lowercase(Locale.ROOT).endsWith(it) }
-                        ?: return@mapNotNull null
-                    if (!absolute.startsWith("http://") && !absolute.startsWith("https://")) return@mapNotNull null
-                    val filename = path.substringAfterLast("/")
+                    val parsed = runCatching { absolute.toHttpUrl() }.getOrNull() ?: return@mapNotNull null
+                    if (parsed.scheme != "http" && parsed.scheme != "https") return@mapNotNull null
+
+                    val extension = audioExtension(parsed.encodedPath) ?: return@mapNotNull null
+                    val filename = parsed.pathSegments.lastOrNull().orEmpty()
+                        .ifBlank { anchor.text().ifBlank { "Audio file" } }
+
                     AudioResult(
-                        title = filename.ifBlank { anchor.text().ifBlank { "Audio file" } },
-                        url = absolute,
-                        source = runCatching { pageUrl.toHttpUrl().host }.getOrDefault("directory"),
+                        title = filename,
+                        url = parsed.toString(),
+                        source = finalUrl.host,
                         format = extension.removePrefix(".").uppercase(Locale.ROOT)
                     )
-                }.distinctBy { it.url }
+                }
+                .distinctBy { it.url }
         }
     }
 
+    private fun audioExtension(path: String): String? =
+        AUDIO_EXTENSIONS.firstOrNull { path.lowercase(Locale.ROOT).endsWith(it) }
+
+    private fun isGoogleHost(host: String): Boolean =
+        host.equals("google.com", true) ||
+            host.endsWith(".google.com", true) ||
+            host.equals("googleusercontent.com", true) ||
+            host.endsWith(".googleusercontent.com", true)
+
+    private fun MutableMap<String, AudioResult>.putIfBetter(query: String, result: AudioResult) {
+        val key = runCatching {
+            val url = result.url.toHttpUrl()
+            "${url.host}${url.encodedPath}".lowercase(Locale.ROOT)
+        }.getOrDefault(result.url.substringBefore("?").lowercase(Locale.ROOT))
+        val previous = this[key]
+        if (previous == null || score(query, result) > score(query, previous)) this[key] = result
+    }
+
     private fun score(query: String, result: AudioResult): Int {
-        val terms = query.lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.length > 1 }.toSet()
+        val terms = query.lowercase(Locale.ROOT)
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length > 1 }
+            .toSet()
         val filename = result.title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ")
-        val matched = terms.count { filename.contains(it) }
-        return matched * 10 + if (filename.contains(query.lowercase(Locale.ROOT))) 20 else 0
+        val matches = terms.count { filename.contains(it) }
+        val coverage = if (terms.isEmpty()) 0 else (matches * 100 / terms.size)
+        val exactPhrase = if (filename.contains(query.lowercase(Locale.ROOT))) 25 else 0
+        val formatBonus = if (result.format == "MP3" || result.format == "M4A") 5 else 0
+        return coverage + exactPhrase + formatBonus
     }
 
     companion object {
         private const val MAX_PAGE_CHARS = 1_500_000
-        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-        private val AUDIO_EXTENSIONS = listOf(".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wav", ".wma")
+        private const val MAX_DIRECTORY_PAGES = 30
+        private const val MAX_RESULTS = 100
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        private val AUDIO_EXTENSIONS =
+            listOf(".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wav", ".wma")
     }
 }
