@@ -24,13 +24,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - name: Install Android API 37 SDK
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "9.8.2"
       - name: Run unit tests, Android lint and assemble APK
         run: gradle -p mp3-finder testDebugUnitTest lintDebug assembleDebug
       - name: Upload unit test reports
