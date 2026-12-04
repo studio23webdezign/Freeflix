@@ -81,9 +81,8 @@ fun AudioSearchScreen(modifier: Modifier = Modifier) {
         keyboard?.hide()
         focusManager.clearFocus()
         pageError = null
-        val safeTerm = term.replace("\r", " ").replace("\n", " ").replace("\"", " ").trim()
-        val dork = """intitle:"index of" "$safeTerm" (mp3 OR m4a)"""
-        Log.i("AudioSearch", "AUDIO_SEARCH_START query=$safeTerm dork=$dork")
+        val dork = buildAudioSearchDork(term)
+        Log.i("AudioSearch", "AUDIO_SEARCH_START query=$term dork=$dork")
         val encoded = URLEncoder.encode(dork, StandardCharsets.UTF_8.toString())
         val url = "https://www.google.com/search?q=$encoded"
         currentUrl = url
