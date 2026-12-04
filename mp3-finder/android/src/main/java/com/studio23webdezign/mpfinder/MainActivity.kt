@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.os.Environment
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,14 +39,17 @@ import java.util.concurrent.TimeUnit
 private val Ink = Color(0xFF101820)
 private val Gold = Color(0xFFD6AD55)
 private val Muted = Color(0xFF84909C)
+private const val PREFS = "mp3_finder_settings"
+private const val API_URL_KEY = "api_base_url"
 
 data class AudioResult(val title: String, val url: String, val source: String, val format: String)
 
 class SearchRepository {
     private val client = OkHttpClient.Builder().callTimeout(35, TimeUnit.SECONDS).build()
-    fun search(query: String): List<AudioResult> {
+    fun search(query: String, baseUrl: String): List<AudioResult> {
         val body = JSONObject().put("query", query).toString()
-        val request = Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/') + "/api/search")
+        val endpoint = baseUrl.trim().trimEnd('/') + "/api/search"
+        val request = Request.Builder().url(endpoint)
             .post(body.toRequestBody("application/json".toMediaType())).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Search service returned HTTP ${response.code}")
@@ -70,13 +72,23 @@ class SearchViewModel : ViewModel() {
     var error by mutableStateOf<String?>(null)
     var searched by mutableStateOf(false)
 
-    fun search() {
+    fun search(baseUrl: String) {
         val term = query.trim()
         if (term.isEmpty() || loading) return
+        if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
+            error = "Enter a backend address beginning with http:// or https://"
+            return
+        }
         loading = true; error = null; searched = true
         viewModelScope.launch {
-            try { results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository.search(term) } }
-            catch (e: Exception) { error = e.message ?: "Search failed"; results = emptyList() }
+            try { results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository.search(term, baseUrl) } }
+            catch (e: Exception) {
+                val message = e.message.orEmpty()
+                error = if (message.contains("10.0.2.2")) {
+                    "Cannot reach the emulator address from this phone. Set Backend server to your computer's Wi-Fi IP (for example http://192.168.1.10:8000) or your deployed HTTPS backend."
+                } else "Connection failed: ${message.ifBlank { "Check the backend address and that the server is running." }}"
+                results = emptyList()
+            }
             finally { loading = false }
         }
     }
@@ -92,6 +104,10 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var apiBaseUrl by remember {
+        mutableStateOf(prefs.getString(API_URL_KEY, BuildConfig.API_BASE_URL) ?: BuildConfig.API_BASE_URL)
+    }
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Color(0xFF19232D))) {
         Scaffold(containerColor = Ink) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -106,7 +122,25 @@ fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
                 Text("Find your music.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(6.dp))
                 Text("Search artists, tracks and audio files across indexed directories.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(18.dp))
+                Text("BACKEND SERVER", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                OutlinedTextField(
+                    value = apiBaseUrl,
+                    onValueChange = {
+                        apiBaseUrl = it
+                        prefs.edit().putString(API_URL_KEY, it).apply()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("https://your-backend.example.com") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Color(0xFF34414D), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                )
+                Text("On a phone, use your computer's Wi-Fi IP or a deployed HTTPS URL — not 10.0.2.2.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = vm.query, onValueChange = { vm.query = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -114,11 +148,11 @@ fun Mp3FinderApp(context: Context, vm: SearchViewModel = viewModel()) {
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { vm.search() }),
+                    keyboardActions = KeyboardActions(onSearch = { vm.search(apiBaseUrl) }),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Color(0xFF34414D), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { vm.search() }, enabled = !vm.loading && vm.query.isNotBlank(),
+                Button(onClick = { vm.search(apiBaseUrl) }, enabled = !vm.loading && vm.query.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
                     if (vm.loading) CircularProgressIndicator(Modifier.size(19.dp), color = Ink, strokeWidth = 2.dp)
