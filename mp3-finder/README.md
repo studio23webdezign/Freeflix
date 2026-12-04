@@ -28,7 +28,7 @@ SQLite database: `mp3_finder.db`
 - `search_history`: search terms, result counts, timestamps.
 - `saved_audio`: saved audio metadata and direct URLs.
 
-## Build
+## Build and verification
 
 From this folder:
 
