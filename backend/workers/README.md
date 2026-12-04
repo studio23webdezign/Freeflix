@@ -19,9 +19,9 @@ of 1990 or later, and production countries limited to GB and/or US.
 - Supabase `claim_scan_jobs` claims at most 10 jobs using row locks with
   `SKIP LOCKED`, assigns a unique claim token and lease expiry.
 - Jobs are revalidated against the live source registry at claim time.
-- `complete_scan_job` only accepts the active claim token.
-- `retry_scan_job` schedules bounded retries and dead-letters exhausted jobs.
-- Expired worker leases are returned to retry handling.
+- `heartbeat_scan_job` renews only a still-active lease with the matching claim token.
+- `complete_scan_job` and `retry_scan_job` reject expired leases as well as stale claim tokens.
+- Expired worker leases are returned to retry handling; the worker checks its lease before and after discovery and around persistence.
 - Provider connectors are injected. Accepted metadata is persisted through the
   service-role-only `persist_discovered_titles` RPC as an unpublished draft;
   a missing connector or persistence failure never marks a job completed.
