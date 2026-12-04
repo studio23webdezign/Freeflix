@@ -1,6 +1,11 @@
 package com.studio23webdezign.freeflix
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Environment
+import android.webkit.DownloadListener
+import android.webkit.URLUtil
 import android.webkit.CookieManager
 import android.webkit.SafeBrowsingResponse
 import android.webkit.WebChromeClient
@@ -50,7 +55,8 @@ private fun StreamVaultScreen(sharedUrl: String?) {
     var canGoForward by remember { mutableStateOf(false) }
     var showPaste by remember { mutableStateOf(false) }
     var pastedUrl by remember { mutableStateOf("") }
-    var showDownloadInfo by remember { mutableStateOf(false) }
+    var showDirectDownload by remember { mutableStateOf(false) }
+    var directDownloadUrl by remember { mutableStateOf("") }
     var browserMessage by remember { mutableStateOf<String?>(null) }
     var initialLoadDone by remember { mutableStateOf(false) }
 
@@ -66,6 +72,20 @@ private fun StreamVaultScreen(sharedUrl: String?) {
             settings.setSupportMultipleWindows(false)
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                val isVideo = mimeType?.startsWith("video/") == true ||
+                    url.substringBefore("?").substringBefore("#").lowercase()
+                        .let { it.endsWith(".mp4") || it.endsWith(".m4v") || it.endsWith(".webm") ||
+                            it.endsWith(".mov") || it.endsWith(".mkv") || it.endsWith(".3gp") ||
+                            it.endsWith(".avi") || it.endsWith(".mpeg") || it.endsWith(".mpg") }
+                if (isVideo) {
+                    enqueueVideoDownload(context, url, userAgent, contentDisposition, mimeType) { message ->
+                        browserMessage = message
+                    }
+                } else {
+                    browserMessage = "This link was not identified as a direct video file."
+                }
+            })
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                     progress = newProgress
@@ -190,7 +210,7 @@ private fun StreamVaultScreen(sharedUrl: String?) {
                     )
                     Spacer(Modifier.height(12.dp))
                     Button(
-                        onClick = { showDownloadInfo = true },
+                        onClick = { showDirectDownload = true },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = VaultAccent, contentColor = VaultBg),
                         shape = RoundedCornerShape(12.dp)
@@ -198,7 +218,7 @@ private fun StreamVaultScreen(sharedUrl: String?) {
                         Icon(Icons.Default.Download, null, modifier = Modifier.size(18.dp))
                         Text("  DOWNLOAD", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
-                    Text("Page detection is active. A page URL is not a downloadable media file.", color = VaultMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
+                    Text("Direct video links download to your Downloads folder. A YouTube watch page is not a direct media file.", color = VaultMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
         }
@@ -231,17 +251,37 @@ private fun StreamVaultScreen(sharedUrl: String?) {
         )
     }
 
-    if (showDownloadInfo) {
+    if (showDirectDownload) {
         AlertDialog(
-            onDismissRequest = { showDownloadInfo = false },
-            title = { Text("Download availability") },
+            onDismissRequest = { showDirectDownload = false },
+            title = { Text("Download video") },
             text = {
-                Text(
-                    if (video != null) "This YouTube video is playing inside the official website. Its page URL does not provide a downloadable media file. The app does not intercept protected playback streams. You can import a media file you own or use a direct download source that explicitly permits downloading."
-                    else "No YouTube video is currently detected. Open a video first, or import a media file you own."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (video != null) "The detected YouTube link is a watch page, not a direct video file. Paste a direct video-file URL below, or tap a downloadable video link in the browser."
+                        else "Paste a direct video-file URL. The file will be saved to your phone's Downloads folder."
+                    )
+                    OutlinedTextField(
+                        value = directDownloadUrl,
+                        onValueChange = { directDownloadUrl = it },
+                        label = { Text("Direct video URL") },
+                        placeholder = { Text("https://example.com/video.mp4") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                    )
+                }
             },
-            confirmButton = { TextButton(onClick = { showDownloadInfo = false }) { Text("GOT IT") } }
+            confirmButton = {
+                TextButton(onClick = {
+                    val value = directDownloadUrl.trim()
+                    enqueueVideoDownload(context, value, null, null, null) { message ->
+                        browserMessage = message
+                    }
+                    showDirectDownload = false
+                    directDownloadUrl = ""
+                }) { Text("DOWNLOAD") }
+            },
+            dismissButton = { TextButton(onClick = { showDirectDownload = false }) { Text("CANCEL") } }
         )
     }
     browserMessage?.let { message ->
@@ -273,5 +313,47 @@ private fun syncPageMetadata(webView: WebView, onData: (String, String) -> Unit)
             val data = JSONObject(jsonString)
             onData(data.optString("url"), data.optString("title"))
         }
+    }
+}
+
+
+private fun enqueueVideoDownload(
+    context: android.content.Context,
+    rawUrl: String,
+    userAgent: String?,
+    contentDisposition: String?,
+    mimeType: String?,
+    onResult: (String) -> Unit
+) {
+    val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull()
+    if (uri == null || (uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank()) {
+        onResult("Enter a valid direct HTTP or HTTPS video-file URL.")
+        return
+    }
+    val path = uri.path.orEmpty().lowercase()
+    val hasVideoExtension = listOf(".mp4", ".m4v", ".webm", ".mov", ".mkv", ".3gp", ".avi", ".mpeg", ".mpg")
+        .any { path.endsWith(it) }
+    if (mimeType?.startsWith("video/") != true && !hasVideoExtension) {
+        onResult("This URL does not identify itself as a direct video file. Use a direct video link, not a webpage URL.")
+        return
+    }
+    runCatching {
+        val request = DownloadManager.Request(uri)
+            .setTitle(URLUtil.guessFileName(rawUrl, contentDisposition, mimeType))
+            .setDescription("Downloading video with StreamVault")
+            .setMimeType(mimeType ?: "video/*")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(
+                Environment.DIRECTORY_DOWNLOADS,
+                URLUtil.guessFileName(rawUrl, contentDisposition, mimeType)
+            )
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+        if (!userAgent.isNullOrBlank()) request.addRequestHeader("User-Agent", userAgent)
+        val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
+        val id = manager.enqueue(request)
+        onResult("Download queued (ID $id). Check your phone's Downloads folder or notification.")
+    }.onFailure { error ->
+        onResult("Could not start download: ${error.localizedMessage ?: "unknown error"}")
     }
 }
