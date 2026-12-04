@@ -1,14 +1,18 @@
-name: MP3 Finder CI
+name: MP3 Finder Android CI
 
 on:
   push:
     branches: [main, feature/mp3-finder-sprint-1]
     paths:
-      - "mp3-finder/**"
+      - "mp3-finder/android/**"
+      - "mp3-finder/settings.gradle.kts"
+      - "mp3-finder/build.gradle.kts"
       - ".github/workflows/mp3-finder-ci.yml"
   pull_request:
     paths:
-      - "mp3-finder/**"
+      - "mp3-finder/android/**"
+      - "mp3-finder/settings.gradle.kts"
+      - "mp3-finder/build.gradle.kts"
       - ".github/workflows/mp3-finder-ci.yml"
   workflow_dispatch:
 
@@ -16,21 +20,6 @@ permissions:
   contents: read
 
 jobs:
-  backend-tests:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: mp3-finder/backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: mp3-finder/backend/requirements.txt
-      - run: pip install -r requirements.txt
-      - run: PYTHONPATH=. pytest -q
-
   android-build:
     runs-on: ubuntu-latest
     steps:
