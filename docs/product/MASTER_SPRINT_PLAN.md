@@ -68,14 +68,14 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [x] Service-role-only completion, retry and dead-letter RPCs.
 - [x] Python worker processor and Supabase RPC client foundation with automated tests.
 - [ ] Deploy persistent worker runtime and register an approved provider connector.
-- [x] Add service-role-only draft metadata persistence RPC with provider external-ID deduplication and scope validation.\n- [ ] Add automated database ingestion tests and scan status reporting.
+- [x] Add service-role-only draft metadata persistence RPC with provider external-ID deduplication and scope validation.\n- [x] Add transactional database smoke coverage for claim, heartbeat, expiry recovery, retry, draft-only ingestion, deduplication and published-title protection.\n- [ ] Add automated database ingestion tests to CI and scan status reporting.
 - [ ] Approved provider adapters only.
 - [ ] Normalize and deduplicate titles and episodic structure across providers and canonical metadata IDs.
 - [x] Filter UK/US productions and years >= 1990.
 - [ ] Preserve provenance, artwork licence and source attribution.
 - [x] Idempotent enqueue keys and duplicate protection.
 - [x] Bounded retry scheduling and dead-letter handling in the database queue.
-- [ ] Add worker heartbeat, end-to-end scan summaries and operational monitoring.
+- [x] Add lease heartbeat and reject completion/retry from expired claim tokens.\n- [ ] Add end-to-end scan summaries and operational monitoring.
 
 ## Sprint 5 — Availability verification and Scan for Updates
 - [ ] Provider-permitted availability checks by territory.
@@ -114,7 +114,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - Three migrations have been applied: initial schema, registered-user restrictions, and RLS policy performance optimization.
 - Supabase security/performance/health issue checks currently report no findings.
 - All seven private ingestion tables have RLS enabled with service-role-only policies; a matching migration file is committed.
-- GitHub Actions Android CI run #13 passed; Python worker tests pass in GitHub Actions run #19; Android unit tests, debug APK build and APK artifact upload also passed.
+- GitHub Actions Android CI run #45 passed, including Python worker tests, Android unit tests, debug APK build and APK artifact upload. New lease-heartbeat changes are awaiting their own CI run.
 - The Python scanner core refuses disabled/unapproved sources and filters out titles outside the UK/US and 1990+ scope.
 - No source is approved yet; no production catalogue or playable offer has been seeded.
 - The protected `scan-enqueue` Edge Function is deployed (v2); its SQL RPC is executable by `service_role` only, with anon/authenticated execution verified false.
