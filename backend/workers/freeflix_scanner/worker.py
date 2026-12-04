@@ -9,6 +9,7 @@ from .runner import MetadataConnector, Scanner
 
 class WorkerRepository(Protocol):
     def claim(self, batch_size: int = 1, lease_seconds: int = 300) -> Sequence[dict]: ...
+    def heartbeat(self, job: dict, lease_seconds: int = 300) -> bool: ...
     def complete(self, job: dict, discovered=0, added=0, updated=0, unavailable=0, errors=0): ...
     def retry(self, job: dict, error_code: str, delay_seconds: int = 60): ...
 
@@ -42,10 +43,11 @@ def source_config(record: dict) -> SourceConfig:
 
 
 class ScanWorker:
-    """Claims bounded batches and processes each job under its lease token.
+    """Claims bounded batches and refuses work after a lease has expired.
 
-    A connector is keyed by the source slug. The persistence callback must
-    durably store accepted metadata before the job can be marked complete.
+    Connectors are keyed by source slug. Long-running connectors should use
+    their own bounded request timeouts; the worker renews immediately before
+    and after discovery and around durable persistence.
     """
 
     def __init__(
@@ -62,6 +64,16 @@ class ScanWorker:
         self.batch_size = max(1, min(batch_size, 10))
         self.lease_seconds = max(60, min(lease_seconds, 1800))
 
+    def _heartbeat(self, job):
+        return bool(self.repository.heartbeat(job, self.lease_seconds))
+
+    def _retry(self, job, code, delay, summary):
+        outcome = self.repository.retry(job, code, delay)
+        if outcome == "claim_lost":
+            summary["claim_lost"] += 1
+        else:
+            summary["retrying"] += 1
+
     def run_once(self) -> dict:
         jobs = self.repository.claim(self.batch_size, self.lease_seconds)
         summary = {"claimed": len(jobs), "completed": 0, "retrying": 0, "claim_lost": 0}
@@ -73,19 +85,28 @@ class ScanWorker:
                 slug = job["source"]["slug"]
                 connector_factory = self.connectors.get(slug)
                 if connector_factory is None:
-                    self.repository.retry(job, "connector_not_installed", 3600)
-                    summary["retrying"] += 1
+                    self._retry(job, "connector_not_installed", 3600, summary)
+                    continue
+
+                if not self._heartbeat(job):
+                    summary["claim_lost"] += 1
                     continue
 
                 report = Scanner([connector_factory(source)]).run()
                 result = report.source_results[0]
+                if not self._heartbeat(job):
+                    summary["claim_lost"] += 1
+                    continue
                 if result.status != "completed":
-                    self.repository.retry(job, result.reason or "provider_scan_failed", 120)
-                    summary["retrying"] += 1
+                    self._retry(job, result.reason or "provider_scan_failed", 120, summary)
                     continue
 
                 titles = [title for _, title in report.accepted_titles]
                 persisted = self.persist_titles(source.source_id, titles)
+                if not self._heartbeat(job):
+                    summary["claim_lost"] += 1
+                    continue
+
                 completed = self.repository.complete(
                     job,
                     discovered=result.discovered_count,
@@ -98,8 +119,6 @@ class ScanWorker:
                 else:
                     summary["claim_lost"] += 1
             except Exception as exc:
-                # Only a stable exception class is persisted; never leak tokens,
-                # credentials, provider payloads or exception text into events.
                 outcome = self.repository.retry(job, type(exc).__name__.lower(), 120)
                 if outcome == "claim_lost":
                     summary["claim_lost"] += 1
