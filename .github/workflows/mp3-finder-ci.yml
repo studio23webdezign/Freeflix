@@ -32,7 +32,7 @@ jobs:
           test -x "$SDKMANAGER"
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
-          yes | "$SDKMANAGER" --channel=3 "platforms;android-37.0" "build-tools;37.0.0"
+          yes | "$SDKMANAGER" --channel=3 "platforms;android-37.0" "build-tools;36.0.0"
           if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
             ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
           fi
@@ -42,7 +42,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.8.2"
+          gradle-version: "9.6.0"
       - name: Run unit tests, Android lint and assemble APK
         run: gradle -p mp3-finder testDebugUnitTest lintDebug assembleDebug
       - name: Upload unit test reports
