@@ -141,7 +141,7 @@ fun AudioSearchScreen(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(8.dp))
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             color = AudioPanel,
             shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
         ) {
