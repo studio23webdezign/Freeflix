@@ -181,7 +181,7 @@ class NativeGoogleSearch(
     }
 
     private fun safeHost(url: String): String =
-        runCatching { okhttp3.HttpUrl.get(url).host }.getOrDefault("invalid-url")
+        runCatching { java.net.URI(url).host ?: "invalid-url" }.getOrDefault("invalid-url")
 
     private fun readBounded(input: InputStream, maxBytes: Int): String {
         val output = ByteArrayOutputStream(minOf(maxBytes, 32 * 1024))
