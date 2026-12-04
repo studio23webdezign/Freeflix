@@ -67,7 +67,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [x] Lease-based job claiming, unique claim tokens and stale-lease recovery RPC.
 - [x] Service-role-only completion, retry and dead-letter RPCs.
 - [x] Python worker processor and Supabase RPC client foundation with automated tests.
-- [ ] Deploy persistent worker runtime and register an approved provider connector.
+- [x] Add a bounded one-shot worker runtime on free GitHub Actions runners (15-minute schedule + manual dispatch); configure the repository secret before processing jobs.\n- [ ] Register an approved provider connector.
 - [x] Add service-role-only draft metadata persistence RPC with provider external-ID deduplication and scope validation.
 - [x] Add transactional SQL smoke coverage for claim, heartbeat, expiry recovery, retry, draft-only ingestion, deduplication and published-title protection.
 - [x] Add transactional database smoke coverage for claim, heartbeat, expiry recovery, retry, draft-only ingestion, deduplication and published-title protection.
@@ -154,7 +154,7 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [x] Recover expired leases and dead-letter exhausted attempts.
 - [x] Add worker repository, injectable connector registry and persistence callback.
 - [x] Test successful persistence-before-completion, missing connector retry, persistence failure retry and source eligibility recheck.
-- [ ] Deploy the worker as a persistent service and configure backend-only credentials.
+- [x] Add a free scheduled GitHub Actions worker runner; no paid persistent service is required.\n- [ ] Add the backend-only service-role key as the `FREEFLIX_SUPABASE_SERVICE_ROLE_KEY` GitHub Actions repository secret.
 - [ ] Implement and qualify the first real provider connector before enabling any source.
 
 
@@ -180,3 +180,18 @@ A sprint is complete only when acceptance criteria pass, automated tests are add
 - [ ] Add provider connector and end-to-end scan status reporting.
 
 **Current limitation:** The worker can consume and process approved connectors, but the connector registry is intentionally empty. No source is enabled and no production scan is possible yet.
+
+
+## Sprint 4 addendum — Strictly free worker hosting
+
+**Decision:** Use GitHub Actions scheduled runs instead of a paid persistent Render worker. The repository is public, so standard GitHub-hosted runners are free for this workflow.
+
+- [x] Add a one-shot worker entrypoint that claims and processes one bounded batch, then exits.
+- [x] Schedule queue processing every 15 minutes and allow manual dispatch.
+- [x] Limit each run to five minutes and prevent overlapping worker runs.
+- [x] Remove the paid Render Blueprint so it cannot be provisioned accidentally.
+- [ ] Add the Supabase service-role key as a GitHub Actions repository secret named `FREEFLIX_SUPABASE_SERVICE_ROLE_KEY`.
+- [ ] Run the worker manually and verify a clean authenticated queue poll.
+- [ ] Register the first approved metadata connector before expecting titles to be discovered.
+
+**Free-tier constraints:** GitHub's scheduled workflows can be delayed and are not an always-on service. The worker checks a small batch per run. This is adequate for periodic catalogue refreshes, not real-time dispatch. No paid hosting is required.
