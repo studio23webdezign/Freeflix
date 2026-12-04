@@ -1,23 +1,39 @@
 # MP3 Finder
 
-Native Android music-file discovery app, built as an isolated subproject inside FREEFLIX.
+A standalone native Android app inside the existing FREEFLIX repository.
 
-## Layout
+## Architecture
 
-- `android/`: Kotlin + Jetpack Compose client.
-- `backend/`: FastAPI Google directory-search and audio-link extraction service.
-- `tests/`: backend tests live in `backend/tests`.
+- Kotlin + Jetpack Compose UI.
+- Direct Google HTML search from the phone using Google dork queries.
+- On-device HTML parsing and audio-link extraction.
+- Native Android DownloadManager for downloads.
+- Private SQLite database on the phone for search history and saved audio.
+- No FastAPI runtime, hosted backend, paid search API, API key, or separate computer required.
 
-## Sprint 1 status
+## Search flow
 
-- [x] Isolated Android Gradle project.
-- [x] Compose search screen and result list.
-- [x] FastAPI health and search endpoints.
-- [x] Google dork generation.
-- [x] Directory-page audio-link extraction and URL de-duplication.
-- [x] Basic backend tests.
-- [ ] Configure Google Programmable Search credentials.
-- [ ] Verify CI build and APK artifact.
-- [ ] Configure a reachable backend URL for a physical Android device.
+1. The app builds Google dork queries from the artist / track entered.
+2. It requests Google's public search HTML over the phone's Wi-Fi or mobile data.
+3. It extracts indexed directory-page URLs from search results.
+4. It visits those pages and collects links ending in supported audio extensions.
+5. It ranks and deduplicates results before showing native download actions.
 
-See [backend/README.md](backend/README.md) for backend setup.
+Google may occasionally show consent or automated-traffic verification pages, or change its HTML. The app reports those conditions rather than requiring a backend.
+
+## Local storage
+
+SQLite database: `mp3_finder.db`
+
+- `search_history`: search terms, result counts, timestamps.
+- `saved_audio`: saved audio metadata and direct URLs.
+
+## Build
+
+From this folder:
+
+```bash
+gradle assembleDebug
+```
+
+The APK is generated at `android/build/outputs/apk/debug/android-debug.apk`.
