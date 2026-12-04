@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FreeflixApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTitleId by remember { mutableStateOf<String?>(null) }
     MaterialTheme {
         Scaffold(
             containerColor = Ink,
@@ -69,11 +71,13 @@ fun FreeflixApp() {
                         Text("1990 — TODAY", color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                     }
                 }
-                when (selectedTab) {
-                    0 -> HomeScreen()
-                    1 -> CatalogueScreen(title = "Movies", kind = "movie", showSearch = true)
-                    2 -> CatalogueScreen(title = "Series", kind = "series", showSearch = true)
-                    3 -> CatalogueScreen(title = "Search the catalogue", kind = null, showSearch = true)
+                if (selectedTitleId != null) {
+                    TitleDetailScreen(titleId = selectedTitleId!!, onBack = { selectedTitleId = null })
+                } else when (selectedTab) {
+                    0 -> HomeScreen(onTitleClick = { selectedTitleId = it })
+                    1 -> CatalogueScreen(title = "Movies", kind = "movie", showSearch = true, onTitleClick = { selectedTitleId = it })
+                    2 -> CatalogueScreen(title = "Series", kind = "series", showSearch = true, onTitleClick = { selectedTitleId = it })
+                    3 -> CatalogueScreen(title = "Search the catalogue", kind = null, showSearch = true, onTitleClick = { selectedTitleId = it })
                     else -> CataloguePlaceholder("My List", "Saved titles will appear here when watchlist sync is connected.")
                 }
             }
@@ -82,7 +86,7 @@ fun FreeflixApp() {
 }
 
 @Composable
-private fun HomeScreen() {
+private fun HomeScreen(onTitleClick: (String) -> Unit) {
     val repository = remember { SupabaseCatalogueRepository() }
     var catalogue by remember { mutableStateOf<List<CatalogueCard>>(emptyList()) }
     var loadingCatalogue by remember { mutableStateOf(true) }
@@ -140,7 +144,7 @@ private fun HomeScreen() {
         else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(catalogue, key = { it.id }) { title ->
                 Card(
-                    modifier = Modifier.width(210.dp),
+                    modifier = Modifier.width(210.dp).clickable { onTitleClick(title.id) },
                     colors = CardDefaults.cardColors(containerColor = Panel),
                     shape = RoundedCornerShape(14.dp)
                 ) {
