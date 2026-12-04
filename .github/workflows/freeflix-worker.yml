@@ -1,0 +1,39 @@
+name: FREEFLIX Queue Worker
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freeflix-queue-worker
+  cancel-in-progress: false
+
+jobs:
+  process-queue:
+    # The repository is public, so standard GitHub-hosted runner usage is free.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run one bounded queue batch
+        env:
+          FREEFLIX_SUPABASE_URL: https://khgexshjnuwegpwfutvs.supabase.co
+          FREEFLIX_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.FREEFLIX_SUPABASE_SERVICE_ROLE_KEY }}
+          FREEFLIX_WORKER_BATCH_SIZE: "2"
+          FREEFLIX_WORKER_LEASE_SECONDS: "240"
+          FREEFLIX_SUPABASE_TIMEOUT_SECONDS: "20"
+        run: |
+          if [ -z "$FREEFLIX_SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Missing FREEFLIX_SUPABASE_SERVICE_ROLE_KEY repository secret"
+            exit 1
+          fi
+          PYTHONPATH=backend/workers python -m freeflix_scanner.worker_once
