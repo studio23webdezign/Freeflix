@@ -26,9 +26,14 @@ def _parse_datetime(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def source_config(record: dict) -> SourceConfig:
+def source_config(record: dict, source_id: str | None = None) -> SourceConfig:
+    # claim_scan_jobs returns source_id at the job root; its nested source
+    # summary intentionally contains no duplicate id field.
+    resolved_source_id = source_id or record.get("id")
+    if not resolved_source_id:
+        raise ValueError("worker_source_id_missing")
     return SourceConfig(
-        source_id=record["id"],
+        source_id=resolved_source_id,
         display_name=record["name"],
         review_status=SourceReviewStatus(record["review_status"]),
         enabled=record["enabled"],
@@ -79,7 +84,7 @@ class ScanWorker:
         summary = {"claimed": len(jobs), "completed": 0, "retrying": 0, "claim_lost": 0}
         for job in jobs:
             try:
-                source = source_config(job["source"])
+                source = source_config(job["source"], job.get("source_id"))
                 if source.scan_block_reason():
                     raise RuntimeError("source_no_longer_eligible")
                 slug = job["source"]["slug"]
