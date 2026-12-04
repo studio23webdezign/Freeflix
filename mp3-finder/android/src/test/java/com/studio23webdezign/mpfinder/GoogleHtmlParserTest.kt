@@ -86,6 +86,31 @@ class GoogleHtmlParserTest {
     }
 
     @Test
+    fun googleParserSupportsCompactResultLinksWithoutH3Headings() {
+        val html = """
+            <div class="MjjYud">
+              <a href="https://cdn.example/audio/track.mp3">Artist - Track MP3</a>
+              <div class="VwiC3b">Direct audio file result</div>
+            </div>
+            <div class="MjjYud">
+              <a href="https://files.example/public-audio/">Index of public-audio</a>
+              <div>Parent directory · directory listing</div>
+            </div>
+            <a href="https://example.org/privacy">Privacy</a>
+        """.trimIndent()
+
+        val result = GoogleHtmlParser.parseGoogleResults(
+            html,
+            "https://www.google.com/search?q=artist+track",
+            "Artist Track"
+        )
+
+        assertEquals(1, result.directAudio.size)
+        assertEquals("track.mp3", result.directAudio.single().title)
+        assertEquals(listOf("https://files.example/public-audio/"), result.directoryPages)
+    }
+
+    @Test
     fun directoryParserResolvesRelativeAudioLinksAndIgnoresHtmlPages() {
         val html = """
             <html><body>
