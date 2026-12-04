@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timezone
 
 from freeflix_scanner.models import DiscoveredTitle
-from freeflix_scanner.worker import PersistResult, ScanWorker
+from freeflix_scanner.worker import PersistResult, ScanWorker, source_config
 
 
 NOW = datetime(2026, 12, 4, tzinfo=timezone.utc)
@@ -10,7 +10,6 @@ NOW = datetime(2026, 12, 4, tzinfo=timezone.utc)
 
 def source_record(slug="provider"):
     return {
-        "id": "source-1",
         "slug": slug,
         "name": "Approved Provider",
         "review_status": "approved",
@@ -77,6 +76,14 @@ class FakeConnector:
 
 
 class ScanWorkerTests(unittest.TestCase):
+    def test_source_config_uses_job_level_source_id(self):
+        config = source_config(source_record(), "source-from-job")
+        self.assertEqual(config.source_id, "source-from-job")
+
+    def test_source_config_rejects_missing_source_id(self):
+        with self.assertRaisesRegex(ValueError, "worker_source_id_missing"):
+            source_config(source_record())
+
     def test_claimed_job_is_persisted_before_completion(self):
         repo = FakeRepository([job()])
         persisted = []
