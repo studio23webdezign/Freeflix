@@ -102,7 +102,7 @@ class GoogleHtmlParserTest {
         )
 
         assertEquals(2, results.size)
-        assertTrue(results.any { it.url == "https://files.example/audio/track.mp3" })
+        assertTrue(results.any { it.url == "https://files.example/music/audio/track.mp3" })
         assertTrue(results.any { it.url == "https://files.example/music/artist/album.m4a" })
     }
 
